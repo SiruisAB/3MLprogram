@@ -188,14 +188,14 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         # m.piv.free = True
         # m.piv = 1E2
         m.K.prior = Log_uniform_prior(lower_bound=parameters[0]*1E-3, upper_bound=1E1)
-        m.alpha.prior = Uniform_prior(lower_bound=parameters[1]-0.5, upper_bound=parameters[1]+2)
-        m.beta.prior = Uniform_prior(lower_bound=parameters[3]-3, upper_bound=parameters[3]+0.4)
+        m.alpha.prior = Uniform_prior(lower_bound=-2.0, upper_bound=2.0)
+        m.beta.prior = Uniform_prior(lower_bound=-5.0, upper_bound=-1.6)
         # m.piv.prior = Uniform_prior(lower_bound=1, upper_bound=1e6)
 
         m.K, m.alpha, m.xp, m.beta = parameters[0], parameters[1], parameters[2], parameters[3]
         # 设置参数边界以避免采样问题
-        m.alpha.min_value, m.alpha.max_value = -1.5, 2.0
-        m.beta.min_value, m.beta.max_value = -5, -1.6
+        m.alpha.min_value, m.alpha.max_value = -2.0, 2.0
+        m.beta.min_value, m.beta.max_value = -5.0, -1.6
         _set_energy_prior(m.xp, energy_bounds)
 
     elif mstr == "band_wide":
@@ -236,10 +236,10 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         m = Cutoff_powerlaw(piv=1E2)
         parameters = [1E-4, -2.0, 10.0]
         m.K.prior = Log_uniform_prior(lower_bound=1E-9, upper_bound=1E3)
-        m.index.prior = Uniform_prior(lower_bound=-2, upper_bound=0)
+        m.index.prior = Uniform_prior(lower_bound=-2.5, upper_bound=0.0)
         m.K, m.index, m.xc = parameters[0], parameters[1], parameters[2]
         # 设置参数边界以避免采样问题
-        m.index.min_value, m.index.max_value = -5.0, 0
+        m.index.min_value, m.index.max_value = -2.5, 0.0
         m.K.min_value, m.K.max_value = 1e-12, 1e6
         _set_energy_prior(m.xc, energy_bounds)
 
@@ -299,13 +299,16 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         bb = Blackbody()
 
         # band.piv.free = True
-        band.K.prior = Log_uniform_prior(lower_bound=parameters[0]*1E-3, upper_bound=parameters[0]*1E3)
-        band.alpha.prior = Uniform_prior(lower_bound=parameters[1]-0.5, upper_bound=parameters[1]+3)
-        band.beta.prior =  Truncated_gaussian(lower_bound=-5.0, upper_bound=-1.6, mu=parameters[3], sigma=0.5)
+        band.K.prior = Log_uniform_prior(lower_bound=1e-7, upper_bound=1E1)
+        band.alpha.prior = Uniform_prior(lower_bound=-2.0, upper_bound=2.0)
+        band.beta.prior =  Uniform_prior(lower_bound=-5.0, upper_bound=-1.6)
         # band.piv.prior = Uniform_prior(lower_bound=1, upper_bound=1e8)
-        # band.K.min_value, band.K.max_value = 1e-7, 1
-        # band.alpha.min_value, band.alpha.max_value = -1.6, 2.0
-        # band.beta.min_value, band.beta.max_value = -5, -1.6
+        # 必须显式设 min/max：给参数赋 .prior 不会同步更新取值边界，
+        # 新先验放宽后（beta 到 -5、K 到 1e-7）若不设，采样器会撞
+        # astromodels 的 SettingOutOfBounds。
+        band.K.min_value, band.K.max_value = 1e-7, 1E1
+        band.alpha.min_value, band.alpha.max_value = -2.0, 2.0
+        band.beta.min_value, band.beta.max_value = -5.0, -1.6
         
         # band.piv.min_value, band.piv.max_value = 1.0, 1e6
         band.K, band.alpha, band.xp, band.beta  = parameters[0], parameters[1], parameters[2], parameters[3]
@@ -313,10 +316,10 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         
 
         # Blackbody部分参数设置
-        bb.K.prior = Log_uniform_prior(lower_bound=1e-7, upper_bound=1)
+        bb.K.prior = Log_uniform_prior(lower_bound=1e-10, upper_bound=1)
         bb.K, bb.kT = parameters[4], parameters[5]
         _set_energy_prior(bb.kT, thermal_bounds)
-        # bb.K.min_value, bb.K.max_value = 1e-7, 1
+        bb.K.min_value, bb.K.max_value = 1e-10, 1
         
         m = band + bb
 
@@ -411,18 +414,17 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         bb = Blackbody()
         parameters = [1E-4, -2.0, 10.0, 1E-3, 30.0]
         # Cutoff_powerlaw部分参数设置
-        comp.K.prior = Log_uniform_prior(lower_bound=1e-7, upper_bound=1e1)
-        comp.index.prior = Uniform_prior(lower_bound=parameters[1]-0.5, upper_bound=parameters[1]+1)
-        comp.K.min_value, comp.K.max_value = 1e-12, 1e1
-        comp.index.min_value, comp.index.max_value = -5.0, 0.0
+        comp.K.prior = Log_uniform_prior(lower_bound=1E-9, upper_bound=1E3)
+        comp.index.prior = Uniform_prior(lower_bound=-2.5, upper_bound=0.0)
+        comp.K.min_value, comp.K.max_value = 1e-12, 1e6
+        comp.index.min_value, comp.index.max_value = -2.5, 0.0
         comp.K, comp.index, comp.xc = parameters[0], parameters[1], parameters[2]
         _set_energy_prior(comp.xc, energy_bounds)
 
         # Blackbody部分参数设置
-        bb.K.prior = Uniform_prior(lower_bound=1E-9,
-                                        upper_bound=1E1)
+        bb.K.prior = Log_uniform_prior(lower_bound=1e-10, upper_bound=1)
         bb.K, bb.kT = parameters[3], parameters[4]
-        bb.K.min_value, bb.K.max_value = 1e-9, 1e1
+        bb.K.min_value, bb.K.max_value = 1e-10, 1
         _set_energy_prior(bb.kT, thermal_bounds)
         
         m = comp + bb
