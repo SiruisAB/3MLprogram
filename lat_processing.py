@@ -109,7 +109,9 @@ def _configure_gtselect_filter(t0: float, t1: float, trig_time: float, ra: float
     my_apps.filter["ra"] = ra
     my_apps.filter["dec"] = dec
     my_apps.filter["rad"] = 12
-    my_apps.filter["emin"] = 30.0
+    # FSSC burst/transient (<200 s): emin=100 MeV, matching gtrspgen below.
+    # 30 MeV is below the standard P8R3 IRF range; those photons must not enter the PHA.
+    my_apps.filter["emin"] = 100.0
     my_apps.filter["emax"] = 100000.0
     my_apps.filter["zmax"] = 100
     my_apps.filter["tmin"] = t0 + trig_time
@@ -141,7 +143,7 @@ def _configure_gtbin_counts_map(ft2_file: str, evfile: str) -> str:
     my_apps.counts_map["scfile"] = ft2_file
     my_apps.counts_map["evfile"] = evfile
     my_apps.counts_map["algorithm"] = "PHA1"
-    my_apps.counts_map["emin"] = 30.0
+    my_apps.counts_map["emin"] = 100.0
     my_apps.counts_map["emax"] = 100000.0
     my_apps.counts_map["enumbins"] = 20
     my_apps.counts_map["ebinalg"] = "LOG"
