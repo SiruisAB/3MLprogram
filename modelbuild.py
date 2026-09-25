@@ -22,7 +22,16 @@ from threeML import *
 
 GBM_ENERGY_BOUNDS_KEV = (8.0, 4.0e4)
 GBM_LAT_ENERGY_BOUNDS_KEV = (8.0, 1.0e8)
-# 热成分温度的先验上限（keV）：与 GBM 波段上限一致，不随 LAT 放宽。
+# 热成分温度的独立先验边界（keV）。
+#
+# 注意不要把它与探测器能段边界混为一谈：能段下界（8 keV）是仪器响应的
+# 边界，温度下界是黑体谱形的参数边界，两者物理含义不同。此前直接借用了
+# 能段下界，实测有 6 行 kT 贴在该 8 keV 上，属被边界截断。
+#
+# 下界取 2 keV：kT = 2 keV 的黑体峰值在 2.82*kT ≈ 5.6 keV，已落到 8 keV
+# 能段下界之下，再软就只剩瑞利-金斯尾，与 Band 低能斜率完全退化。
+# 上限仍封顶在 GBM 波段上限（4e4 keV），理由见 _thermal_bounds_for_mode。
+THERMAL_TEMPERATURE_MIN_KEV = 2.0
 THERMAL_TEMPERATURE_MAX_KEV = 4.0e4
 
 
@@ -41,9 +50,11 @@ def _thermal_bounds_for_mode(analysis_mode):
     采样没有迭代上限（跑到 dlogz 才停），在这种退化区里效率会塌掉。
     实测 band+bb 曾因此在单个 bin 上满核空转 3.5 小时仍未收敛，而同暴
     同 bin 的 band 只要 2 分钟。
+
+    下界取 THERMAL_TEMPERATURE_MIN_KEV（2 keV），不再借用探测器能段
+    下界——两者的物理含义不同，详见该常量处的注释。
     """
-    lower, upper = _energy_bounds_for_mode(analysis_mode)
-    return (lower, min(upper, THERMAL_TEMPERATURE_MAX_KEV))
+    return (THERMAL_TEMPERATURE_MIN_KEV, THERMAL_TEMPERATURE_MAX_KEV)
 
 
 def _set_energy_prior(parameter, bounds):
