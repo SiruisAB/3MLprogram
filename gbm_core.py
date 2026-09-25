@@ -512,6 +512,9 @@ def _build_plugin_with_rsp(
         else:
             plugin.set_active_measurements(exclude=['0-200','40000-c128'])
     else:
-        plugin.set_active_measurements(exclude=['0-8', '30-40','c126-c128']) #33-36
+        # 排除 8 keV 以下、碘 K 边（33.17 keV）邻域、以及最高 3 个能道。
+        # 原先写 30-40 keV 与注释 33-36 不符，多丢了 30-33 与 36-40 keV 两段
+        # 本可用的数据；这里收窄到 K 边邻域。
+        plugin.set_active_measurements(exclude=['0-8', '33-36', 'c126-c128'])
 
     return plugin
