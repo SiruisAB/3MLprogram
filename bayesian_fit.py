@@ -188,10 +188,18 @@ def _run_bayesian_analysis_for_model(
     aic = stat_frame["statistical measures"]["AIC"]
     bic = stat_frame["statistical measures"]["BIC"]
 
+    # 两个能段各有用途，不要混用：
+    #  * 基准能段 8 keV - 4e4 keV（GBM 标称能段）对所有暴一致，用于跨暴比较。
+    #    原先 Flux 用的是随模式变化的能段，gbm+lat 的暴把 40 MeV - 100 GeV
+    #    的外推也算进去，硬谱暴平白高出近三成（beta=-2.2 时占 27.8%），两类不可比。
+    #  * 全拟合能段（gbm+lat 到 1e8 keV）是模型实际覆盖的范围，FTot 与 FBB 用它，
+    #    两者同段，故 FBB/FTot 内部自洽。
     emin = 8 * u.keV
-    emax = 1e8 * u.keV if "lat" in analysis_mode.lower() else 40000 * u.keV
+    fiducial_emax = 4.0e4 * u.keV
+    emax = 1e8 * u.keV if "lat" in analysis_mode.lower() else fiducial_emax
+    flux_fiducial = bs.results.get_flux(ene_min=emin, ene_max=fiducial_emax)
     flux_total = bs.results.get_flux(ene_min=emin, ene_max=emax)
-    fluence = flux_total["flux"][0] * (bin_end - bin_start)
+    fluence = flux_fiducial["flux"][0] * (bin_end - bin_start)
 
     param_dict: Dict[str, float] = {}
     for i, param_name in enumerate(parameters):
@@ -235,7 +243,8 @@ def _run_bayesian_analysis_for_model(
         "analysis_mode": analysis_mode,
         "AIC": aic,
         "BIC": bic,
-        "Flux(erg/cm2/s)": flux_total["flux"][0].value,
+        # Flux / Fluence 走基准能段（跨暴可比）；FTot 走全拟合能段（与 FBB 同段）。
+        "Flux(erg/cm2/s)": flux_fiducial["flux"][0].value,
         "FTot(erg/cm2/s)": flux_total["flux"][0].value,
         "Fluence(erg/cm2)": fluence.value,
         "FBB(erg/cm2/s)": f_bb,
