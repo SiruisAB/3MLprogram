@@ -16,20 +16,21 @@ dependencies = [
   "plotly",
   "PyYAML",
   "requests",
+  "scipy",
   "streamlit",
   "xlrd",
 ]
 
 [project.optional-dependencies]
-science = ["astromodels", "threeML"]
+science = ["astromodels", "spectres", "threeML"]
 test = ["pytest"]
 
 [project.scripts]
 grb-project = "grb_project.pipeline:cli_main"
 
 [tool.setuptools]
-packages = ["grb_project"]
+packages = ["grb_project", "grb_project.cospatial"]
 package-dir = {grb_project = "."}
 
 [tool.setuptools.package-data]
-grb_project = ["special_bursts.yaml"]
+grb_project = ["special_bursts.yaml", "bti_registry.yaml"]

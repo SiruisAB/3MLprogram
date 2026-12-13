@@ -92,6 +92,22 @@ def _build_selection_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _build_slice_pulses_parser() -> argparse.ArgumentParser:
+    from .pulse_slicing import add_pulse_slicing_arguments
+
+    parser = argparse.ArgumentParser(description="BTI-safe GRB pulse peak/valley slicing workflow")
+    add_pulse_slicing_arguments(parser)
+    return parser
+
+
+def _build_cospatial_parser() -> argparse.ArgumentParser:
+    from .cospatial.runner import add_cospatial_arguments
+
+    parser = argparse.ArgumentParser(description="MeV-GeV prompt emission co-spatiality workflows")
+    add_cospatial_arguments(parser)
+    return parser
+
+
 def parse_args(argv=None) -> argparse.Namespace:
     argv = sys.argv[1:] if argv is None else list(argv)
     if argv and argv[0] == "download-gbm":
@@ -109,6 +125,14 @@ def parse_args(argv=None) -> argparse.Namespace:
     if argv and argv[0] == "select":
         args = _build_selection_parser().parse_args(argv[1:])
         args.command = "select"
+        return args
+    if argv and argv[0] == "slice-pulses":
+        args = _build_slice_pulses_parser().parse_args(argv[1:])
+        args.command = "slice-pulses"
+        return args
+    if argv and argv[0] == "cospatial":
+        args = _build_cospatial_parser().parse_args(argv[1:])
+        args.command = "cospatial"
         return args
 
     args = _build_analysis_parser().parse_args(argv)
@@ -132,6 +156,14 @@ def cli_main(argv=None):
         return cli_main_from_args(args)
     if args.command == "select":
         from .joint_selection import cli_main_from_args
+
+        return cli_main_from_args(args)
+    if args.command == "slice-pulses":
+        from .pulse_slicing import cli_main_from_args
+
+        return cli_main_from_args(args)
+    if args.command == "cospatial":
+        from .cospatial.runner import cli_main_from_args
 
         return cli_main_from_args(args)
 
