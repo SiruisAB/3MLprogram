@@ -9,13 +9,23 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Optional, TextIO
 
 
+def _default_catalog_xls_path() -> str:
+    env = os.environ.get("GRB_CATALOG_XLS")
+    if env:
+        return env
+    for candidate in ("/home/mxr/lee/data/GBMcatolog.xls", "/home/mxr/lee/data/GBMcatalog.xls"):
+        if os.path.exists(candidate):
+            return candidate
+    return "/home/mxr/lee/data/GBMcatalog.xls"
+
+
 @dataclass
 class AnalysisSessionState:
-    data_dir: str = "/home/mxr/lee/gbmtest/GBM_data"
-    catalog_xls: str = "/home/mxr/lee/data/GBMcatolog.xls"
+    data_dir: str = field(default_factory=lambda: os.environ.get("GRB_DATA_DIR", "/home/mxr/lee/gbmtest/GBM_data"))
+    catalog_xls: str = field(default_factory=_default_catalog_xls_path)
     merged_xls: str = "/home/mxr/lee/newflietest/merged_grb_fit_results.xlsx"
     fermilat_grb_xls: str = "/home/mxr/lee/fermilat-grb.xls"
-    result_root: str = "/home/mxr/lee/gbmtest/results_last"
+    result_root: str = field(default_factory=lambda: os.environ.get("GRB_RESULT_ROOT", "/home/mxr/lee/gbmtest/results_last"))
     summary_csv_name: str = "summary_results.csv"
     log_file_handle: Optional[TextIO] = None
     extended_lat_data_root: str = "/home/mxr/lee/data/fermilat/Extended_data_ex"

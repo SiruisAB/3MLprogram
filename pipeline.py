@@ -57,6 +57,16 @@ def _build_analysis_parser() -> argparse.ArgumentParser:
     parser.add_argument("--plot-joint-lightcurve", dest="plot_joint_lightcurve", action="store_true")
     parser.add_argument("--no-plot-joint-lightcurve", dest="plot_joint_lightcurve", action="store_false")
     parser.set_defaults(plot_joint_lightcurve=None)
+    parser.add_argument("--models", nargs="+", default=None, help="拟合模型列表，如 band comp band+bb")
+    parser.add_argument("--model-timeout-s", type=float, default=None, help="单模型采样超时上限（秒）")
+    parser.add_argument("--effective-area-correction", dest="effective_area_correction", action="store_true", help="启用非参考探测器有效面积交叉定标")
+    parser.add_argument("--no-effective-area-correction", dest="effective_area_correction", action="store_false", help="关闭探测器有效面积交叉定标")
+    parser.set_defaults(effective_area_correction=None)
+    parser.add_argument("--effective-area-prior", choices=("gaussian", "uniform"), default=None, help="有效面积修正因子先验形式")
+    parser.add_argument("--effective-area-sigma", type=float, default=None, help="有效面积高斯先验标准差")
+    parser.add_argument("--show-config", action="store_true", help="打印生效配置并退出")
+    parser.add_argument("--check-env", action="store_true", help="检查核心科学依赖可用性并退出")
+    parser.add_argument("--dry-run", action="store_true", help="只解析参数并输出拟分析目标，不执行拟合")
     return parser
 
 
@@ -167,9 +177,32 @@ def cli_main(argv=None):
 
         return cli_main_from_args(args)
 
+    if getattr(args, "check_env", False):
+        import importlib
+        mods = ("numpy", "scipy", "astropy", "pandas", "matplotlib", "yaml", "threeML", "astromodels", "dynesty")
+        for m in mods:
+            try:
+                importlib.import_module(m)
+                print(f"[OK] {m}")
+            except Exception as exc:
+                print(f"[MISSING] {m}: {exc}")
+        return 0
+    if getattr(args, "show_config", False):
+        from .config import GRBProjectConfig
+        print(GRBProjectConfig())
+        return 0
+    if getattr(args, "dry_run", False):
+        print({"grbs": args.grbs, "analysis_mode": args.analysis_mode, "models": args.models, "effective_area_correction": args.effective_area_correction})
+        return 0
+
     overrides = GRBRunOverrides(
         lat_three_ml_full=True if args.lat_extended_three_ml else None,
         plot_joint_lightcurve=args.plot_joint_lightcurve,
+        models=tuple(args.models) if getattr(args, "models", None) else None,
+        model_fit_timeout_s=getattr(args, "model_timeout_s", None),
+        effective_area_correction=getattr(args, "effective_area_correction", None),
+        effective_area_prior=getattr(args, "effective_area_prior", None),
+        effective_area_sigma=getattr(args, "effective_area_sigma", None),
     )
     if overrides.is_empty():
         overrides = None
