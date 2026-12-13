@@ -1,0 +1,9 @@
+=== Running Complete Regression Verification Suite ===
+[PASS R1]  Shared-Gamma joint marginalization: q50=1.103 [1.048, 1.166] (expected ~1.103, NOT 5.176)
+[PASS R2]  Self-consistent Lorentz angle partner (<1e-4) & G2_collimated + F_BW=0.15645 check PASS
+[PASS R3]  Power-law dt_v scaling (beta=-2.2): 500.46 @ 10ms -> 717.17 @ 1ms (exact dt^-1/6.4, NOT 889.96)
+[PASS R4a] BTI bin-overshoot test: peak_rates=[], clean_counts=0
+[PASS R4b] BTI precision-boundary test: clean_windows=[(0.0, 0.506), (1.704, 2.0)], clean_counts=0 (200 bad photons excluded)
+[PASS R5]  Steady-background MVT check: dt_mvt=nan, status=UNRESOLVED_NO_VARIABILITY, peak_detected=False
+[PASS R14] LAT TRIGTIME, window & BTI filter: times=[3.0], Emax=500.0 MeV, ref=FT1_TRIGTIME_HEADER
+=== ALL 7 REVIEW REGRESSION CHECKS PASSED ===

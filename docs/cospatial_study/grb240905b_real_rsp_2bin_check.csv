@@ -1,0 +1,5 @@
+seg_tag,interval,model,beta_med,fBB_8_1MeV,fBB_8_40MeV,fBB_8_100MeV,expo_s,obs_LAT_cnts,pred_unbroken_LAT_cnts_med,pred_unbroken_LAT_cnts_16,pred_unbroken_LAT_cnts_84,P_zero_if_unbroken
+seg1_main,0.0-0.5,band,-3.027,,,,0.463,0,1.3,0.54,2.43,2.733e-01
+seg1_main,0.0-0.5,band+bb,-1.933,0.784,0.6017,0.5561,0.463,0,52.51,19.96,110.55,1.571e-23
+seg2,0.5-1.28,band,-2.389,,,,0.723,8,11.62,7.54,16.26,N/A
+seg2,0.5-1.28,band+bb,-2.383,0.0004,0.0001,0.0001,0.723,8,11.69,7.56,16.4,N/A

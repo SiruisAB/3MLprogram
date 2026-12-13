@@ -1,0 +1,5 @@
+metric,n,median,mean,frac_LAT_harder_lt0,wilcoxon_p
+prompt_matched_delta_beta,112,-0.2321,-0.0783,0.6518,0.028180496220113514
+extended_xlsx_delta_beta_mismatched,25,-0.5872,-0.472,0.8,0.0003764033317565918
+clean_DCF_lag_s,48,0.6704,2.0804,0.6667,0.0013998301157896694
+clean_zero_lag_Pearson_r0,48,0.2481,0.262,0.4375,9.029434977492201e-10
