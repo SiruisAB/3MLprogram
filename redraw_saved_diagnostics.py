@@ -234,7 +234,9 @@ def _build_restored_gbm_plugin(
     ts_tte.set_active_time_interval(source_interval)
     ts_tte.create_time_bins(start=[start], stop=[stop], method="custom")
 
-    prefix = f"gbm_tte_{detector}"
+    from .gbm_core import _gbm_pha_stem
+
+    prefix = _gbm_pha_stem(detector, start, stop)
     previous_cwd = Path.cwd()
     os.chdir(work_dir)
     try:

@@ -105,7 +105,7 @@ def calculate_separation(ra1_deg, dec1_deg, ra2_deg, dec2_deg):
 # =========================================================
 # 3. 主选择函数
 # =========================================================
-def select_best_detectors(scx_ra, scx_dec, scz_ra, scz_dec, src_ra, src_dec, n_nai=2, n_bgo=1):
+def select_best_detectors(scx_ra, scx_dec, scz_ra, scz_dec, src_ra, src_dec, n_nai=2, n_bgo=1, max_nai_angle=60.0):
     """
     根据输入的航天器姿态和源位置，选择最优的探测器。
     
@@ -115,6 +115,7 @@ def select_best_detectors(scx_ra, scx_dec, scz_ra, scz_dec, src_ra, src_dec, n_n
       src_ra, src_dec : GRB 源位置 RA/Dec
       n_nai           : 需要选择的 NaI 探测器数量 (默认为 2)
       n_bgo           : 需要选择的 BGO 探测器数量 (默认为 1)
+      max_nai_angle   : NaI 入射角上限（度，不含端点），不限制 BGO
       
     返回:
       selected_detectors : list (例如 ['n7', 'n8', 'b1'])
@@ -127,7 +128,8 @@ def select_best_detectors(scx_ra, scx_dec, scz_ra, scz_dec, src_ra, src_dec, n_n
     for det in nai_detectors:
         d_ra, d_dec = getDetectorAngle(scx_ra, scx_dec, scz_ra, scz_dec, src_ra, src_dec, det)
         dist = calculate_separation(d_ra, d_dec, src_ra, src_dec)
-        nai_angles.append((det, dist))
+        if dist < max_nai_angle:
+            nai_angles.append((det, dist))
 
     # 2. 排序 NaI (距离越小越好) 并取前 n_nai 个
     nai_angles.sort(key=lambda x: x[1])

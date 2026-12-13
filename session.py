@@ -8,30 +8,22 @@ from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Any, Dict, Optional, TextIO
 
-
-def _default_catalog_xls_path() -> str:
-    env = os.environ.get("GRB_CATALOG_XLS")
-    if env:
-        return env
-    for candidate in ("/home/mxr/lee/data/GBMcatolog.xls", "/home/mxr/lee/data/GBMcatalog.xls"):
-        if os.path.exists(candidate):
-            return candidate
-    return "/home/mxr/lee/data/GBMcatalog.xls"
+from .config import _DATA_ROOT, _WORK_ROOT, default_catalog_xls, default_data_dir, default_result_root
 
 
 @dataclass
 class AnalysisSessionState:
-    data_dir: str = field(default_factory=lambda: os.environ.get("GRB_DATA_DIR", "/home/mxr/lee/gbmtest/GBM_data"))
-    catalog_xls: str = field(default_factory=_default_catalog_xls_path)
-    merged_xls: str = "/home/mxr/lee/newflietest/merged_grb_fit_results.xlsx"
-    fermilat_grb_xls: str = "/home/mxr/lee/fermilat-grb.xls"
-    result_root: str = field(default_factory=lambda: os.environ.get("GRB_RESULT_ROOT", "/home/mxr/lee/gbmtest/results_last"))
+    data_dir: str = field(default_factory=default_data_dir)
+    catalog_xls: str = field(default_factory=default_catalog_xls)
+    merged_xls: str = str(_DATA_ROOT / "newflietest/merged_grb_fit_results.xlsx")
+    fermilat_grb_xls: str = str(_DATA_ROOT / "fermilat-grb.xls")
+    result_root: str = field(default_factory=default_result_root)
     summary_csv_name: str = "summary_results.csv"
     log_file_handle: Optional[TextIO] = None
-    extended_lat_data_root: str = "/home/mxr/lee/data/fermilat/Extended_data_ex"
-    joint_target_csv: str = "/home/mxr/lee/gbmtest/lat_download_targets.csv"
-    joint_batch_run_state_file: str = "/home/mxr/lee/gbmtest/joint_batch_run.json"
-    stop_flag_file: str = "/home/mxr/lee/gbmtest/joint_batch_stop.flag"
+    extended_lat_data_root: str = str(_DATA_ROOT / "data/fermilat/Extended_data_ex")
+    joint_target_csv: str = str(_WORK_ROOT / "lat_download_targets.csv")
+    joint_batch_run_state_file: str = str(_WORK_ROOT / "joint_batch_run.json")
+    stop_flag_file: str = str(_WORK_ROOT / "joint_batch_stop.flag")
     copy_extended_lat_to_bn_dir: bool = True
     lat_extended_three_ml_pipeline: bool = False
     default_lat_irfs: str = "p8_transient010e"

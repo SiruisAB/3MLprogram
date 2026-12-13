@@ -420,6 +420,14 @@ def _build_gbm_plugin_for_detector(
         os.chdir(cwd)
 
 
+def _gbm_pha_stem(det: str, start: float, stop: float, tag: Optional[str] = None) -> str:
+    # 常规 tag 只保留两位小数，BTI 或毫秒分段可能同名。保留浮点端点的完整精度。
+    safe_tag = re.sub(r"[^A-Za-z0-9._-]+", "_", tag or "").strip("_")
+    interval = f"{float(start)}_{float(stop)}"
+    suffix = f"{safe_tag}_{interval}" if safe_tag else interval
+    return f"gbm_tte_{det}_{suffix}"
+
+
 def _build_plugin_with_rsp(
     det: str,
     rsp: str,
@@ -498,8 +506,7 @@ def _build_plugin_with_rsp(
     )
     logg.info("创建时间bins: %.2f-%.2f", bin_start, bin_end)
 
-    safe_tag = re.sub(r"[^A-Za-z0-9._-]+", "_", str(file_tag)).strip("_") if file_tag else ""
-    pha_stem = f"gbm_tte_{det}_{safe_tag}" if safe_tag else f"gbm_tte_{det}"
+    pha_stem = _gbm_pha_stem(det, bin_start, bin_end, file_tag)
 
     ts_tte.write_pha_from_binner(
         file_name=pha_stem,

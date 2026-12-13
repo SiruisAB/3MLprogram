@@ -31,6 +31,87 @@ class AuditFixTests(unittest.TestCase):
         self.assertEqual(ov.effective_area_prior, "uniform")
         self.assertEqual(ov.effective_area_sigma, 0.08)
 
+    def test_selector_excludes_off_axis_nai_but_keeps_nearest_bgo(self):
+        from grb_project.gbm_selector import select_best_detectors
+
+        # With spacecraft Z on the north pole, a source on -Z is outside all NaI cones.
+        selected = select_best_detectors(0, 0, 0, 90, 0, -90)
+        self.assertEqual(len(selected), 1)
+        self.assertTrue(selected[0].startswith("b"))
+        self.assertEqual(select_best_detectors(0, 0, 0, 90, 0, 89), ["n0", "n6", "b0"])
+
+    def test_gbm_paths_match_between_config_and_session(self):
+        from grb_project.session import AnalysisSessionState
+
+        env = {"GRB_DATA_DIR": "custom_data", "GRB_RESULT_ROOT": "out", "GRB_CATALOG_XLS": "c.xls"}
+        with mock.patch.dict(os.environ, env):
+            cfg = config.GRBProjectConfig()
+            for state in (cfg, AnalysisSessionState()):
+                self.assertEqual(state.data_dir, "custom_data")
+                self.assertEqual(state.result_root, "out")
+                self.assertEqual(state.catalog_xls, "c.xls")
+            self.assertEqual(cfg.gbm_download_dir, cfg.data_dir)
+
+    def test_pha_names_preserve_distinct_subcentisecond_bins(self):
+        for tag in (None, "a/b"):
+            first = gbm_core._gbm_pha_stem("n3", 0.381, 0.382, tag)
+            second = gbm_core._gbm_pha_stem("n3", 0.382, 0.383, tag)
+            self.assertNotEqual(first, second)
+            self.assertNotIn("/", first)
+
+    def test_cli_preview_uses_overrides_and_defaults_without_running_fit(self):
+        with mock.patch.object(pipeline, "main") as run, mock.patch("builtins.print") as printed:
+            pipeline.cli_main(["--models", "band+bb", "--model-timeout-s", "30", "--dry-run"])
+            preview = printed.call_args.args[0]
+            self.assertEqual(preview["models"], ["band+bb"])
+            self.assertEqual(preview["model_fit_timeout_s"], 30)
+            self.assertTrue(preview["effective_area_correction"])
+            pipeline.cli_main(["--show-config", "--no-effective-area-correction", "--result-root", "abc"])
+            cfg = printed.call_args.args[0]
+            self.assertFalse(cfg.effective_area_correction)
+            self.assertEqual(cfg.result_root, "abc")
+            run.assert_not_called()
+
+    def test_single_model_uses_one_supervised_worker_with_timeout(self):
+        worker = mock.Mock(return_value=[{"ok": True, "row": {"model": "band+bb"}}])
+        with tempfile.TemporaryDirectory() as td, mock.patch.dict(
+            sys.modules, {"threeML": types.SimpleNamespace(DataList=mock.Mock())}
+        ), mock.patch("grb_project.gbm_detector_selection.select_gbm_detectors", return_value=(["n6"],)), mock.patch.object(
+            gbm_core, "_build_gbm_plugin_for_detector", return_value=object()
+        ), mock.patch.object(project.mp, "get_all_start_methods", return_value=["fork"]), mock.patch.object(
+            project, "_run_parallel_model_jobs", worker
+        ):
+            rows = project._run_gbm_analysis(
+                grb_name="GRB230812B", bnname="bn230812790", result_dir=Path(td), gbm_dir=Path(td),
+                source_dir=td, analysis_mode="gbm", background_interval="-20--5", source_interval="0-1",
+                time_segments=[{"tstart": 0, "tstop": 1}], models=["band+bb"], ra=0, dec=0,
+                catalog_row=None, project_config=None, fixed_num_time_bins=None,
+                run_overrides=config.GRBRunOverrides(model_fit_timeout_s=12, parallel_models=False),
+            )
+        self.assertEqual(worker.call_args.args[1:], (1, 12))
+        self.assertFalse(rows[0]["parallel_models"])
+
+    @unittest.skipUnless("fork" in project.mp.get_all_start_methods(), "requires fork")
+    def test_second_model_times_out_during_first_models_postprocessing(self):
+        import time
+
+        def fake_fit(model_str, sampling_done_callback):
+            if model_str == "band":
+                sampling_done_callback()
+                time.sleep(1.35)
+            else:
+                time.sleep(1.05)
+            return {"model": model_str}
+
+        with mock.patch.dict(os.environ, {"GRB_POSTPROCESS_GRACE_S": "4"}), mock.patch(
+            "grb_project.bayesian_fit._run_bayesian_analysis_for_model", side_effect=fake_fit
+        ):
+            outcomes = project._run_parallel_model_jobs(
+                [{"model_str": "band"}, {"model_str": "band+bb"}], max_workers=2, timeout_s=0.65,
+            )
+        self.assertTrue(outcomes[0]["ok"], outcomes)
+        self.assertIn("采样超过", outcomes[1]["error"])
+
     def test_apply_effective_area_correction_keeps_brightest_nai_fixed(self):
         class _FakePlugin:
             def __init__(self, net_cnt):
@@ -94,11 +175,11 @@ class AuditFixTests(unittest.TestCase):
                 os.chdir(prev)
         fake_ts.set_background_interval.assert_not_called()
         fake_ts.write_pha_from_binner.assert_called_once_with(
-            file_name="gbm_tte_n6_seg2_main",
+            file_name="gbm_tte_n6_seg2_main_1.7_3.65",
             overwrite=True,
             force_rsp_write=True,
         )
-        self.assertEqual(mock_ogip.call_args.args[1], "gbm_tte_n6_seg2_main.pha")
+        self.assertEqual(mock_ogip.call_args.args[1], "gbm_tte_n6_seg2_main_1.7_3.65.pha")
 
     def test_subtract_bti_intervals_removes_excluded_middle_span(self):
         sel = np.array([[0.384, 3.648]], dtype=float)

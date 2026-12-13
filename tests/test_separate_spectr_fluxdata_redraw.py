@@ -209,16 +209,16 @@ def test_manuscript_scaled_typography_is_consistent_across_figure_types():
     assert 8.0 <= effective[0] <= 9.0
 
 
-def test_bgo_rebin_axis_uses_active_range_and_keeps_centers_below_40_mev():
+def test_bgo_rebin_axis_uses_active_range_and_keeps_centers_below_30_mev():
     from grb_project.separate_spectr import _build_bgo_rebin_axis
 
     energy_min = np.array([200.0, 300.0, 20_000.0])
     energy_max = np.array([300.0, 20_000.0, 42_000.0])
     centers, err_low, err_high = _build_bgo_rebin_axis((energy_min, energy_max))
 
-    assert centers[-1] < 40_000.0
+    assert centers[-1] < 30_000.0
     assert centers[0] - err_low[0] == pytest.approx(200.0)
-    assert centers[-1] + err_high[-1] == pytest.approx(40_000.0)
+    assert centers[-1] + err_high[-1] == pytest.approx(30_000.0)
     assert np.all(err_low > 0)
     assert np.all(err_high > 0)
 

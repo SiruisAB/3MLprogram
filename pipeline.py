@@ -187,14 +187,6 @@ def cli_main(argv=None):
             except Exception as exc:
                 print(f"[MISSING] {m}: {exc}")
         return 0
-    if getattr(args, "show_config", False):
-        from .config import GRBProjectConfig
-        print(GRBProjectConfig())
-        return 0
-    if getattr(args, "dry_run", False):
-        print({"grbs": args.grbs, "analysis_mode": args.analysis_mode, "models": args.models, "effective_area_correction": args.effective_area_correction})
-        return 0
-
     overrides = GRBRunOverrides(
         lat_three_ml_full=True if args.lat_extended_three_ml else None,
         plot_joint_lightcurve=args.plot_joint_lightcurve,
@@ -204,6 +196,30 @@ def cli_main(argv=None):
         effective_area_prior=getattr(args, "effective_area_prior", None),
         effective_area_sigma=getattr(args, "effective_area_sigma", None),
     )
+    if args.show_config or args.dry_run:
+        from .config import GRBProjectConfig
+        from .project import _default_model_list
+
+        cfg = GRBProjectConfig(analysis_mode=args.analysis_mode)
+        for key, value in vars(overrides).items():
+            if value is not None:
+                setattr(cfg, key, value)
+        cfg.models = _default_model_list(cfg, overrides)
+        cfg.result_root = args.result_root or cfg.result_root
+        cfg.summary_csv_name = args.summary_csv_name or cfg.summary_csv_name
+        cfg.fixed_num_time_bins = args.fixed_num_time_bins
+        if args.show_config:
+            print(cfg)
+        else:
+            print({
+                "grbs": args.grbs, "analysis_mode": cfg.analysis_mode, "models": cfg.models,
+                "result_root": cfg.result_root, "model_fit_timeout_s": cfg.model_fit_timeout_s,
+                "effective_area_correction": cfg.effective_area_correction,
+                "effective_area_prior": cfg.effective_area_prior,
+                "effective_area_sigma": cfg.effective_area_sigma,
+            })
+        return 0
+
     if overrides.is_empty():
         overrides = None
     return main(

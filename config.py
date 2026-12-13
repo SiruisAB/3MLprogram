@@ -4,27 +4,52 @@
 from __future__ import annotations
 
 import os
-from dataclasses import field
-
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Optional, Sequence
+
+
+# 保留已有工作站的目录布局；其他环境默认使用启动目录。
+_LEGACY_ROOT = Path.home() / "lee"
+if (_LEGACY_ROOT / "gbmtest").is_dir():
+    _DATA_ROOT, _WORK_ROOT = _LEGACY_ROOT, _LEGACY_ROOT / "gbmtest"
+else:
+    _DATA_ROOT = _WORK_ROOT = Path.cwd()
+
+
+def default_data_dir() -> str:
+    return os.environ.get("GRB_DATA_DIR") or str(_WORK_ROOT / "GBM_data")
+
+
+def default_result_root() -> str:
+    return os.environ.get("GRB_RESULT_ROOT") or str(_WORK_ROOT / "results_last")
+
+
+def default_catalog_xls() -> str:
+    legacy = _DATA_ROOT / "data/GBMcatolog.xls"
+    return os.environ.get("GRB_CATALOG_XLS") or str(
+        legacy if legacy.is_file() else _DATA_ROOT / "data/GBMcatalog.xls"
+    )
 
 
 @dataclass
 class GRBProjectConfig:
-    data_dir: str = field(default_factory=lambda: os.environ.get("GRB_DATA_DIR", "/home/mxr/lee/gbmtest/GBM_data"))
-    gbm_download_dir: str = field(default_factory=lambda: os.environ.get("GRB_DATA_DIR", "/home/mxr/lee/gbmtest/GBM_data"))
-    lat_filtered_csv: str = "/home/mxr/lee/data/GRB_FermiLAT_filtered.csv"
+    data_dir: str = field(default_factory=default_data_dir)
+    gbm_download_dir: str = field(default_factory=default_data_dir)
+    lat_filtered_csv: str = field(
+        default_factory=lambda: os.environ.get("GRB_LAT_FILTERED_CSV")
+        or str(_DATA_ROOT / "data/GRB_FermiLAT_filtered.csv")
+    )
     gbm_download_year_from: int = 2022
     gcn_archive_url: str = "https://gcn.nasa.gov/circulars/archive.json.tar.gz"
-    gcn_archive_tar: str = "/home/mxr/lee/data/archive.json.tar.gz"
-    gcn_archive_dir: str = "/home/mxr/lee/data/archive.json"
-    lat_gcn_output_csv: str = "/home/mxr/lee/data/GRB_FermiLAT_Time_Extended.csv"
-    lat_download_root: str = "/home/mxr/lee/data/fermilat/Extended_data_ex"
-    catalog_xls: str = field(default_factory=lambda: os.environ.get("GRB_CATALOG_XLS") or ("/home/mxr/lee/data/GBMcatolog.xls" if os.path.exists("/home/mxr/lee/data/GBMcatolog.xls") else "/home/mxr/lee/data/GBMcatalog.xls"))
-    merged_xls: str = "/home/mxr/lee/newflietest/merged_grb_fit_results.xlsx"
-    fermilat_grb_xls: str = "/home/mxr/lee/fermilat-grb.xls"
-    result_root: str = field(default_factory=lambda: os.environ.get("GRB_RESULT_ROOT", "/home/mxr/lee/gbmtest/results_last"))
+    gcn_archive_tar: str = str(_DATA_ROOT / "data/archive.json.tar.gz")
+    gcn_archive_dir: str = str(_DATA_ROOT / "data/archive.json")
+    lat_gcn_output_csv: str = str(_DATA_ROOT / "data/GRB_FermiLAT_Time_Extended.csv")
+    lat_download_root: str = str(_DATA_ROOT / "data/fermilat/Extended_data_ex")
+    catalog_xls: str = field(default_factory=default_catalog_xls)
+    merged_xls: str = str(_DATA_ROOT / "newflietest/merged_grb_fit_results.xlsx")
+    fermilat_grb_xls: str = str(_DATA_ROOT / "fermilat-grb.xls")
+    result_root: str = field(default_factory=default_result_root)
     summary_csv_name: str = "summary_results.csv"
     analysis_mode: str = "gbm+lat"
     fixed_num_time_bins: Optional[int] = None

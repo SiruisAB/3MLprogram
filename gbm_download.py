@@ -4,7 +4,6 @@ import argparse
 import re
 import ssl
 import time
-import os
 from ftplib import FTP_TLS
 from html.parser import HTMLParser
 import requests
@@ -13,13 +12,18 @@ from typing import Iterable, List, Optional
 
 import pandas as pd
 
+if __package__:
+    from .config import GRBProjectConfig
+else:
+    from config import GRBProjectConfig
+
 FTP_HOST = "heasarc.gsfc.nasa.gov"
 FTP_BASE_PATH = "/fermi/data/gbm/bursts/"
 HTTPS_BASE_URL = "https://heasarc.gsfc.nasa.gov/FTP/fermi/data/gbm/bursts/"
-DEFAULT_SAVE_DIR = Path(os.environ.get("GRB_DATA_DIR", "/home/mxr/lee/gbmtest/GBM_data"))
-DEFAULT_LAT_CSV = Path(os.environ.get("GRB_LAT_FILTERED_CSV", "/home/mxr/lee/data/GRB_FermiLAT_filtered.csv"))
-_CAT_FALLBACK = "/home/mxr/lee/data/GBMcatolog.xls" if Path("/home/mxr/lee/data/GBMcatolog.xls").exists() else "/home/mxr/lee/data/GBMcatalog.xls"
-DEFAULT_GBM_XLS = Path(os.environ.get("GRB_CATALOG_XLS", _CAT_FALLBACK))
+_DEFAULTS = GRBProjectConfig()
+DEFAULT_SAVE_DIR = Path(_DEFAULTS.gbm_download_dir)
+DEFAULT_LAT_CSV = Path(_DEFAULTS.lat_filtered_csv)
+DEFAULT_GBM_XLS = Path(_DEFAULTS.catalog_xls)
 DEFAULT_JOINT_YEAR_FROM = 2022
 
 
@@ -128,7 +132,7 @@ def download_single_burst(ftp: FTP_TLS, bnname: str, save_dir: Path) -> FTP_TLS:
             ftp.cwd(remote_dir)
             files = ftp.nlst()
 
-            local_existing = {p.name for p in local_dir.iterdir() if p.is_file()}
+            local_existing = {p.name for p in local_dir.iterdir() if p.is_file() and p.stat().st_size}
             for filename in files:
                 if filename in local_existing:
                     continue
@@ -204,7 +208,9 @@ def download_single_burst_https(
     sess = http_session or requests.Session()
     try:
         files = _list_https_files(base_url, sess, timeout=min(timeout, 30.0))
-        local_existing = {p.name for p in local_dir.iterdir() if p.is_file()}
+        if not files:
+            raise RuntimeError(f"{bnname}: HEASARC HTTPS 目录没有可下载文件: {base_url}")
+        local_existing = {p.name for p in local_dir.iterdir() if p.is_file() and p.stat().st_size}
         for filename in files:
             if filename in local_existing:
                 continue
@@ -219,6 +225,8 @@ def download_single_burst_https(
                             for chunk in r.iter_content(chunk_size=1024 * 128):
                                 if chunk:
                                     fh.write(chunk)
+                    if not partial_path.stat().st_size:
+                        raise IOError(f"{filename}: HTTPS 返回空文件")
                     partial_path.replace(local_path)
                     break
                 except Exception:
@@ -256,8 +264,7 @@ def download_target_list(
                     continue
                 except Exception as exc:  # noqa: BLE001
                     if proto == "https":
-                        print(f"HTTPS 下载失败: {bnname} ({exc})")
-                        continue
+                        raise RuntimeError(f"HTTPS 下载失败: {bnname} ({exc})") from exc
                     print(f"HTTPS 不可用 ({exc})，回退到 FTPS ...")
             if ftp is None:
                 ftp = connect_ftp()

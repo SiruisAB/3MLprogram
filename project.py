@@ -217,65 +217,49 @@ def _run_parallel_model_jobs(
             process.start()
             batch.append((job_index, process, result_queue, sampling_done_event, time.monotonic()))
 
-        for job_index, process, result_queue, sampling_done_event, started_at in batch:
-            outcome = None
-            timed_out = False
-            postprocess_grace = _postprocess_grace_s(timeout_s)
-            postprocess_deadline = None
-            deadline = started_at + timeout_s if timeout_s else None
-            while outcome is None and process.is_alive():
-                try:
-                    outcome = result_queue.get(timeout=0.5)
-                except queue_module.Empty:
-                    # 仅对采样阶段施加严格 timeout_s；一旦采样收敛进入误差传播/绘图
-                    # 后处理阶段，改用专门的后处理宽限窗口避免已完成采样被强杀。
-                    done_sampling = sampling_done_event is not None and sampling_done_event.is_set()
-                    if done_sampling and postprocess_deadline is None:
-                        postprocess_deadline = (
-                            time.monotonic() + postprocess_grace
-                            if postprocess_grace is not None
-                            else None
-                        )
-                    active_deadline = postprocess_deadline if done_sampling else deadline
-                    if active_deadline is not None and time.monotonic() >= active_deadline:
-                        timed_out = True
-                        _kill_worker(process)
-                        break
+        # 同时轮询整批，不能等第一个模型完成后才检查其余模型的采样超时。
+        pending = {i for i, *_ in batch}
+        postprocess_started = {}
+        grace_s = _postprocess_grace_s(timeout_s)
+        while pending:
+            for i, process, result_queue, sampling_done, started_at in batch:
+                if i not in pending:
                     continue
-            if timed_out:
-                from .logging_utils import log
+                alive = process.is_alive()
+                try:
+                    outcomes[i] = result_queue.get(timeout=0)
+                except queue_module.Empty:
+                    if not alive:
+                        outcomes[i] = {
+                            "ok": False,
+                            "error": f"模型子进程退出码 {process.exitcode}，但没有返回结果",
+                        }
+                    else:
+                        now = time.monotonic()
+                        if sampling_done is not None and sampling_done.is_set():
+                            phase, limit = "后处理", grace_s
+                            started_at = postprocess_started.setdefault(i, now)
+                        else:
+                            phase, limit = "采样", timeout_s
+                        if limit is None or now - started_at < limit:
+                            continue
+                        from .logging_utils import log
 
-                log(
-                    f"模型 {jobs[job_index].get('model_str')} 拟合超过 "
-                    f"{timeout_s:g}s 未返回，已终止该模型子进程并记为失败"
-                )
-            # 子进程即使已经把结果放进队列，仍可能卡在解释器退出阶段
-            # （matplotlib/threeML 的 atexit 钩子、未回收的后台线程等）。
-            # 原来的 process.join() 没有超时，遇到这种情况整批拟合会带着
-            # 已经拿到手的结果无限期挂死，且没有任何日志。
+                        error = f"模型{phase}超过 {limit:g}s 未返回，已终止子进程"
+                        log(f"{jobs[i]['model_str']}: {error}")
+                        process.terminate()
+                        outcomes[i] = {"ok": False, "error": error}
+                pending.remove(i)
+            if pending:
+                time.sleep(0.05)
+
+        # 回收可能卡在退出钩子的进程，等待退出不能占用其他模型的采样时间。
+        for _, process, result_queue, _, _ in batch:
             process.join(timeout=_WORKER_EXIT_GRACE_S)
             if process.is_alive():
-                # 只有结果已经取到（或子进程本就已退出）才会走到这里，
-                # 因此回收它不会丢失任何拟合结果。
-                process.terminate()
-                process.join(timeout=_WORKER_EXIT_GRACE_S)
-            if outcome is None:
-                try:
-                    outcome = result_queue.get(timeout=1.0)
-                except queue_module.Empty:
-                    outcome = {
-                        "ok": False,
-                        "error": (
-                            f"模型拟合超过 {timeout_s:g}s 未返回，已终止子进程"
-                            if timed_out
-                            else f"模型子进程退出码 {process.exitcode}，但没有返回结果"
-                        ),
-                    }
-            try:
-                outcomes[job_index] = outcome
-            finally:
-                result_queue.close()
-                result_queue.join_thread()
+                _kill_worker(process)
+            result_queue.close()
+            result_queue.join_thread()
 
     return [
         outcome or {"ok": False, "error": "模型子进程没有返回结果"}
@@ -912,14 +896,12 @@ def _run_gbm_analysis(
         parallel_models, model_workers = _parallel_model_settings(
             project_config, run_overrides
         )
-        use_parallel = (
-            parallel_models
-            and len(model_jobs) >= 2
-            and "fork" in mp.get_all_start_methods()
-        )
-        if use_parallel:
-            active_workers = min(model_workers, len(model_jobs))
-            fit_timeout_s = _model_fit_timeout_s(project_config, run_overrides)
+        fit_timeout_s = _model_fit_timeout_s(project_config, run_overrides)
+        can_fork = "fork" in mp.get_all_start_methods() and not mp.current_process().daemon
+        use_parallel = can_fork and parallel_models and len(model_jobs) >= 2
+        # 单模型及串行任务也需要可终止的独立进程，否则 --model-timeout-s 无效。
+        if use_parallel or (can_fork and fit_timeout_s is not None):
+            active_workers = min(model_workers, len(model_jobs)) if use_parallel else 1
             timeout_note = (
                 f", 单模型超时 {fit_timeout_s:g}s" if fit_timeout_s else ", 单模型不限时"
             )
@@ -932,6 +914,8 @@ def _run_gbm_analysis(
                 model_jobs, active_workers, fit_timeout_s
             )
         else:
+            if fit_timeout_s is not None:
+                log(f"{bnname}: 当前进程不支持 fork，串行拟合无法强制执行采样超时")
             outcomes = []
             for fit_kwargs in model_jobs:
                 try:

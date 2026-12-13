@@ -117,6 +117,21 @@ class GBMDownloadTests(unittest.TestCase):
             self.assertEqual(fake_ftp.retrieved, ["RETR new.fit"])
             self.assertEqual((burst_dir / "new.fit").read_bytes(), b"payload")
 
+    def test_empty_https_listing_falls_back_only_in_auto_mode(self):
+        from grb_project import gbm_download
+
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(
+            gbm_download.requests, "Session"
+        ) as session, mock.patch.object(gbm_download, "connect_ftp") as connect, mock.patch.object(
+            gbm_download, "download_single_burst"
+        ) as ftp_download:
+            session.return_value.get.return_value.text = '<a href="../">Parent directory</a>'
+            gbm_download.download_target_list(["bn230812790"], save_dir=Path(td))
+            ftp_download.assert_called_once_with(connect.return_value, "bn230812790", Path(td))
+            with self.assertRaisesRegex(RuntimeError, "HTTPS"):
+                gbm_download.download_target_list(["bn230812790"], save_dir=Path(td), protocol="https")
+            connect.assert_called_once()
+
     def test_cli_parser_accepts_gbm_download_subcommand(self) -> None:
         from grb_project.pipeline import parse_args
 

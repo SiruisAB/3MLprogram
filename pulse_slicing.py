@@ -15,7 +15,6 @@ import argparse
 import csv
 import glob
 import json
-import os
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -28,8 +27,13 @@ from astropy.io import fits
 from scipy.ndimage import gaussian_filter1d
 from scipy.signal import find_peaks
 
-DEFAULT_DATA_DIR = Path(os.environ.get("GRB_DATA_DIR", "/home/mxr/lee/gbmtest/GBM_data"))
-DEFAULT_RESULTS_ROOT = Path(os.environ.get("GRB_RESULT_ROOT", "/home/mxr/lee/gbmtest/results_last"))
+if __package__:
+    from .config import default_data_dir, default_result_root
+else:  # python pulse_slicing.py
+    from config import default_data_dir, default_result_root
+
+DEFAULT_DATA_DIR = Path(default_data_dir())
+DEFAULT_RESULTS_ROOT = Path(default_result_root())
 DEFAULT_BTI_REGISTRY = Path(__file__).resolve().parent / "bti_registry.yaml"
 
 
@@ -197,11 +201,14 @@ def pick_nai_detectors(bnname: str, data_dir: Path, results_root: Optional[Path]
         from .gbm_detector_selection import select_gbm_detectors
 
         dets, *_ = select_gbm_detectors(str(grb_dir))
-        nais = [d for d in dets if str(d).lower().startswith("n")]
-        if nais:
-            return nais[:2]
-    except Exception:
+    except (ImportError, OSError, KeyError, IndexError):
+        # 独立脚本缺少包上下文、姿态或响应文件时按计数回退，不绕过已知的入射角限制。
         pass
+    else:
+        nais = [d for d in dets if str(d).lower().startswith("n")]
+        if not nais:
+            raise ValueError(f"{bnname}: 无入射角小于 60° 的 NaI 探测器")
+        return nais[:2]
     counts = []
     for p in sorted(grb_dir.glob("glg_tte_n*_*.fit*")):
         det = p.name.split("_")[2]

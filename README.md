@@ -16,6 +16,13 @@ Fermi GBM + LAT 伽马射线暴瞬时辐射能谱拟合、BTI 坏时间排除脉
   - `runner.py`：统一 CLI 分发入口。
 - `docs/cospatial_study/`：研究报告、物理推理、审查整改对照表、`worksec` 全样本实证 CSV 与核心诊断图（`fig1`–`fig8`）。
 
+## 安装与数据目录
+
+在已激活的科学环境中，从仓库根目录执行 `python -m pip install -e '.[science,test]'`。
+仓库名为 `3MLprogram`，安装后的 Python 包名为 `grb_project`。可用
+`python -c "import grb_project; print(grb_project.__file__)"` 确认没有导入其他副本。
+`GRB_DATA_DIR`、`GRB_CATALOG_XLS`、`GRB_RESULT_ROOT` 分别指定 GBM 数据、目录表和结果位置。
+
 ## 常用命令行入口
 
 ```bash
@@ -23,7 +30,7 @@ Fermi GBM + LAT 伽马射线暴瞬时辐射能谱拟合、BTI 坏时间排除脉
 python -m grb_project --grbs bn240905186 --analysis-mode gbm+lat \
   --models band comp band+bb --model-timeout-s 300 --effective-area-correction
 
-# HEASARC HTTPS 下载（自动回退 FTPS）与环境检查
+# 默认 auto 优先 HTTPS，失败回退 FTPS；指定 https 则只使用 HTTPS
 python -m grb_project download-gbm --bnname bn230812790 --protocol https
 python -m grb_project --check-env
 
@@ -38,6 +45,6 @@ python -m grb_project cospatial --task bayesian --out-dir ./cospatial_outputs
 ## 测试运行
 
 ```bash
-# 在 threeML_new 科学环境中运行全部 unittest 模块（test_web_models.py 与 test_separate_spectr_fluxdata_redraw.py 需 pytest）
-PYTHONPATH=.. python -m unittest $(ls tests/test_*.py | xargs -n1 basename | grep -vE '^(test_web_models|test_separate_spectr_fluxdata_redraw)\.py$' | sed 's/\.py$//' | sed 's/^/tests./') -v
+# 在仓库根目录运行；避免把以数字开头的仓库目录当作 Python 包导入
+python -m pytest -q --confcutdir=tests tests
 ```
