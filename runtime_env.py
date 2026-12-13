@@ -86,10 +86,7 @@ def ensure_threeML_minimizer_for_background_fit() -> None:
 
     available = sorted(minimization._minimizers.keys())
     if not available:
-        log(
-            "threeML 未注册任何 MLE minimizer，GBM 背景窗拟合将失败。"
-            "请在 threeML 环境中安装 iminuit 或确保 scipy 可用。"
-        )
+        log("threeML 未注册任何 MLE minimizer，GBM 背景窗拟合将失败。" "请在 threeML 环境中安装 iminuit 或确保 scipy 可用。")
         return
 
     def _read_default() -> str:
@@ -113,15 +110,9 @@ def ensure_threeML_minimizer_for_background_fit() -> None:
         except Exception as exc:  # noqa: BLE001
             log(f"threeML 默认 minimizer 改写失败: {type(exc).__name__}: {exc}")
         if applied:
-            log(
-                f"threeML 默认 minimizer「{default_key}」不可用，已改用「{fallback}」；"
-                f"当前可用: {available}。"
-            )
+            log(f"threeML 默认 minimizer「{default_key}」不可用，已改用「{fallback}」；" f"当前可用: {available}。")
         else:
-            log(
-                f"警告: threeML 默认 minimizer「{default_key}」不可用，且回退到"
-                f"「{fallback}」未生效；当前可用: {available}。"
-            )
+            log(f"警告: threeML 默认 minimizer「{default_key}」不可用，且回退到" f"「{fallback}」未生效；当前可用: {available}。")
 
     if "MINUIT" not in minimization._minimizers:
         # 关键：改默认 minimizer 并不能救 GBM 背景窗拟合。threeML 的

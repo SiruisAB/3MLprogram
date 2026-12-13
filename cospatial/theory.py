@@ -63,15 +63,8 @@ KEV_TO_K = 1.160451812e7
 KEV_TO_ERG = 1.602176634e-9
 
 def _configure_plot_style() -> None:
-    plt.rcParams.update({
-        "font.size": 10.5,
-        "axes.linewidth": 1.1,
-        "xtick.direction": "in",
-        "ytick.direction": "in",
-        "xtick.top": True,
-        "ytick.right": True,
-        "savefig.dpi": 200,
-    })
+    plt.rcParams.update({"font.size": 10.5, "axes.linewidth": 1.1, "xtick.direction": "in", "ytick.direction": "in",
+                        "xtick.top": True, "ytick.right": True, "savefig.dpi": 200})
 
 
 def sigma_gg_exact(s: np.ndarray) -> np.ndarray:
@@ -179,27 +172,13 @@ def peer07_photosphere(z: float, dl_cm: float, kt_obs_kev: float, f_bb: float, f
     r0 = (4.0**1.5 / (xi_t**6 * xi_r**4)) * (dl_cm / (1.0 + z)**2) * (f_bb / (y_rad * f_tot))**1.5 * r_eff
     l_iso = 4.0 * np.pi * (dl_cm**2) * f_tot
     r_ph_check = (y_rad * SIGMA_T * l_iso) / (8.0 * np.pi * M_P * C**3 * gamma_ph**3)
-    return {
-        "T_obs_K": t_obs_k,
-        "R_script": r_eff,
-        "L_iso_erg_s": l_iso,
-        "Gamma_ph": gamma_ph,
-        "r_ph_cm": r_ph,
-        "r_s_proxy_cm": gamma_ph * r0,
-        "r_ph_over_rs": r_ph / (gamma_ph * r0),
-        "r_ph_identity_rel_err": abs(r_ph - r_ph_check) / r_ph,
-        "r0_cm": r0,
-    }
+    return {"T_obs_K": t_obs_k, "R_script": r_eff, "L_iso_erg_s": l_iso, "Gamma_ph": gamma_ph, "r_ph_cm": r_ph,
+            "r_s_proxy_cm": gamma_ph * r0, "r_ph_over_rs": r_ph / (gamma_ph * r0),
+            "r_ph_identity_rel_err": abs(r_ph - r_ph_check) / r_ph, "r0_cm": r0}
 
 
-def lithwick_sari_gamma_min_powerlaw(
-    z: float,
-    dl_cm: float,
-    n_mev511_phot: float,
-    beta_band: float,
-    emax_mev: float,
-    dt_v_s: float,
-) -> float:
+def lithwick_sari_gamma_min_powerlaw(z: float, dl_cm: float, n_mev511_phot: float, beta_band: float, emax_mev: float,
+                                     dt_v_s: float) -> float:
     """
     Unified single-source-of-truth Lithwick & Sari (2001, Eq. 5) one-zone compactness limit
     for a power-law high-energy target photon spectrum N_obs(E_obs) = n_mev511 * (E_obs / 511 keV)^beta_band
@@ -250,23 +229,15 @@ def estimate_n511_from_band_shape(ftot_erg: float, alpha: float, beta: float, ep
 def export_table1_kinematic() -> pd.DataFrame:
     rows = []
     dr_b = radial_separation_cm(0.050, 300.0, 2.0, r_mev_cm=1e13, mu=0.0)
-    rows.append({
-        "case": "Beloborodov_2010_benchmark",
-        "z": 2.0, "Gamma_MeV": 300.0, "mu_accel": 0.0,
-        "dt_obs_ms": 50.0, "R_MeV_cm": 1.0e13,
-        "DeltaR_cm": dr_b["DeltaR_cm"], "q_implied": dr_b["q"],
-    })
+    rows.append({"case": "Beloborodov_2010_benchmark", "z": 2.0, "Gamma_MeV": 300.0, "mu_accel": 0.0,
+                "dt_obs_ms": 50.0, "R_MeV_cm": 1.0e13, "DeltaR_cm": dr_b["DeltaR_cm"], "q_implied": dr_b["q"]})
     for z in [1.0, 1.5, 2.0]:
         for gam in [150.0, 300.0, 500.0, 800.0]:
             for dt_ms in [10.0, 50.0, 100.0, 500.0, 1000.0]:
                 for mu in [0.0, 1.0 / 3.0]:
                     res = radial_separation_cm(dt_ms * 1e-3, gam, z, r_mev_cm=1e13, mu=mu)
-                    rows.append({
-                        "case": "grid",
-                        "z": z, "Gamma_MeV": gam, "mu_accel": round(mu, 4),
-                        "dt_obs_ms": dt_ms, "R_MeV_cm": 1.0e13,
-                        "DeltaR_cm": res["DeltaR_cm"], "q_implied": res["q"],
-                    })
+                    rows.append({"case": "grid", "z": z, "Gamma_MeV": gam, "mu_accel": round(mu, 4),
+                                "dt_obs_ms": dt_ms, "R_MeV_cm": 1.0e13, "DeltaR_cm": res["DeltaR_cm"], "q_implied": res["q"]})
     df = pd.DataFrame(rows)
     _ensure_dirs()
     out = CALC_DIR / "table1_kinematic_degeneracy.csv"
@@ -328,26 +299,16 @@ def export_table3_grb090510() -> pd.DataFrame:
             # Curvature upper-bound / angular-spreading scale R <= 2 * c * Gamma^2 * dt_v / (1+z)
             r_ang_upper_gph = 2.0 * C * (res["Gamma_ph"] ** 2) * dt_v / (1.0 + z)
             r_ang_upper_imp = 2.0 * C * (gmin_imp_scaled ** 2) * dt_v / (1.0 + z)
-            rows.append({
-                "Y_inv_eff": y,
-                "eps_gamma": 1.0 / y,
-                "dt_v_s": dt_v,
-                "T_obs_K": res["T_obs_K"],
-                "R_script_rad": res["R_script"],
-                "L_iso_erg_s": res["L_iso_erg_s"],
-                "Gamma_ph_coasting_model": res["Gamma_ph"],
-                "r_ph_cm": res["r_ph_cm"],
-                "r0_cm": res["r0_cm"],
-                "r_ph_over_Gamma_r0": res["r_ph_over_rs"],
-                "Gamma_gg1_jetcalc_v8_scaled_b2p2": gmin_imp_scaled,
-                "Gamma_gg1_LS01_self_norm": gmin_self_scaled,
-                "R_ang_upper_at_Gamma_ph_cm": r_ang_upper_gph,
-                "R_ang_upper_at_jetcalc_cm": r_ang_upper_imp,
-                "ratio_Rang_Gph_over_rph_model": r_ang_upper_gph / res["r_ph_cm"],
-                "q_nth_lower_G1_vs_jetcalc": invert_q_g1(gmin_imp_scaled, res["Gamma_ph"]),
-                "q_nth_lower_G2coll_vs_jetcalc": invert_q_g2_collimated(gmin_imp_scaled, res["Gamma_ph"], beta_ref),
-                "gg_baseline_provenance": "jet_calc_v8_imported_10ms_plus_beta2p2_dt_scaling",
-            })
+            rows.append({"Y_inv_eff": y, "eps_gamma": 1.0 / y, "dt_v_s": dt_v, "T_obs_K": res["T_obs_K"],
+                        "R_script_rad": res["R_script"], "L_iso_erg_s": res["L_iso_erg_s"],
+                        "Gamma_ph_coasting_model": res["Gamma_ph"], "r_ph_cm": res["r_ph_cm"], "r0_cm": res["r0_cm"],
+                        "r_ph_over_Gamma_r0": res["r_ph_over_rs"], "Gamma_gg1_jetcalc_v8_scaled_b2p2": gmin_imp_scaled,
+                        "Gamma_gg1_LS01_self_norm": gmin_self_scaled, "R_ang_upper_at_Gamma_ph_cm": r_ang_upper_gph,
+                        "R_ang_upper_at_jetcalc_cm": r_ang_upper_imp,
+                        "ratio_Rang_Gph_over_rph_model": r_ang_upper_gph / res["r_ph_cm"],
+                        "q_nth_lower_G1_vs_jetcalc": invert_q_g1(gmin_imp_scaled, res["Gamma_ph"]),
+                        "q_nth_lower_G2coll_vs_jetcalc": invert_q_g2_collimated(gmin_imp_scaled, res["Gamma_ph"], beta_ref),
+                        "gg_baseline_provenance": "jet_calc_v8_imported_10ms_plus_beta2p2_dt_scaling"})
 
     df = pd.DataFrame(rows)
     _ensure_dirs()

@@ -42,9 +42,7 @@ def merge(batch_csv: Path, recon_csv: Path, out_csv: Path) -> dict:
     only_recon = recon_keys - batch_keys
     both = batch_keys & recon_keys
 
-    recon_only = recon[
-        ~recon[KEY].astype(str).apply(tuple, axis=1).isin(batch_keys)
-    ]
+    recon_only = recon[~recon[KEY].astype(str).apply(tuple, axis=1).isin(batch_keys)]
     merged = pd.concat([batch, recon_only], ignore_index=True)
 
     # 排一下序，便于人看
@@ -55,17 +53,11 @@ def merge(batch_csv: Path, recon_csv: Path, out_csv: Path) -> dict:
     merged.to_csv(tmp, index=False)
     os.replace(tmp, out_csv)
 
-    return {
-        "batch_rows": len(batch),
-        "recon_rows": len(recon),
-        "batch_bursts": batch["bnname"].nunique() if "bnname" in batch else 0,
-        "recon_bursts": recon["bnname"].nunique() if "bnname" in recon else 0,
-        "only_batch": len(only_batch),
-        "only_recon": len(only_recon),
-        "overlap_kept_batch": len(both),
-        "total_rows": len(merged),
-        "total_bursts": merged["bnname"].nunique(),
-    }
+    return {"batch_rows": len(batch), "recon_rows": len(recon),
+            "batch_bursts": batch["bnname"].nunique() if "bnname" in batch else 0,
+            "recon_bursts": recon["bnname"].nunique() if "bnname" in recon else 0, "only_batch": len(only_batch),
+            "only_recon": len(only_recon), "overlap_kept_batch": len(both), "total_rows": len(merged),
+            "total_bursts": merged["bnname"].nunique()}
 
 
 def main() -> int:

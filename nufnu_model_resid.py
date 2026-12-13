@@ -24,56 +24,19 @@ from .publication_style import save_publication_figure
 
 
 # ==================== 模型名称与图例映射 ====================
-MODEL_DISPLAY_NAMES: Dict[str, str] = {
-    "band": "Band",
-    "Band": "Band",
-    "band+bb": "Band+BB",
-    "Band+BB": "Band+BB",
-    "comp": "COMP",
-    "COMP": "COMP",
-    "cpl": "CPL",
-    "comp+bb": "COMP+BB",
-    "COMP+BB": "COMP+BB",
-    "cpl+bb": "CPL+BB",
-    "band+pl": "Band+PL",
-    "Band+PL": "Band+PL",
-    "band+bb+pl": "Band+BB+PL",
-    "Band+BB+PL": "Band+BB+PL",
-    "2sbpl": "2SBPL",
-    "mbb": "mBB",
-    "band+mbb": "Band+mBB",
-}
+MODEL_DISPLAY_NAMES: Dict[str, str] = {"band": "Band", "Band": "Band", "band+bb": "Band+BB", "Band+BB": "Band+BB",
+                          "comp": "COMP", "COMP": "COMP", "cpl": "CPL", "comp+bb": "COMP+BB", "COMP+BB": "COMP+BB",
+                          "cpl+bb": "CPL+BB", "band+pl": "Band+PL", "Band+PL": "Band+PL", "band+bb+pl": "Band+BB+PL",
+                          "Band+BB+PL": "Band+BB+PL", "2sbpl": "2SBPL", "mbb": "mBB", "band+mbb": "Band+mBB"}
 
-TOP_LABELS: Dict[str, str] = {
-    "Band": "Band component",
-    "band": "Band component",
-    "BB": "BB component",
-    "Blackbody": "BB component",
-    "bb": "BB component",
-    "Cutoff_powerlaw": "COMP component",
-    "COMP": "COMP component",
-    "CPL": "CPL component",
-    "PL": "PL component",
-    "Powerlaw": "PL component",
-    "powerlaw": "PL component",
-}
+TOP_LABELS: Dict[str, str] = {"Band": "Band component", "band": "Band component", "BB": "BB component",
+                 "Blackbody": "BB component", "bb": "BB component", "Cutoff_powerlaw": "COMP component",
+                 "COMP": "COMP component", "CPL": "CPL component", "PL": "PL component", "Powerlaw": "PL component",
+                 "powerlaw": "PL component"}
 
-RESID_LABELS: Dict[str, str] = {
-    "n3": "NaI n3",
-    "n6": "NaI n6",
-    "n7": "NaI n7",
-    "b0": "BGO b0",
-    "b1": "BGO b1",
-    "LAT": "LAT",
-}
+RESID_LABELS: Dict[str, str] = {"n3": "NaI n3", "n6": "NaI n6", "n7": "NaI n7", "b0": "BGO b0", "b1": "BGO b1", "LAT": "LAT"}
 
-_NAI_PALETTE = [
-    ("o", "#4e79a7"),
-    ("s", "#f28e2b"),
-    ("P", "#9467bd"),
-    ("*", "#17becf"),
-    ("X", "#8c564b"),
-]
+_NAI_PALETTE = [("o", "#4e79a7"), ("s", "#f28e2b"), ("P", "#9467bd"), ("*", "#17becf"), ("X", "#8c564b")]
 # ============================================================
 
 
@@ -261,12 +224,8 @@ def _plot_residuals(ax, series) -> None:
         if show_label != "_nolegend_":
             seen_labels.add(label)
             drawn += 1
-        ax.errorbar(
-            x[mask], y[mask], yerr=np.abs(yerr[mask]),
-            fmt=marker, ms=2.6, color=color, ecolor=color,
-            elinewidth=0.58, capsize=0, linestyle="none",
-            label=show_label, alpha=0.78, zorder=3,
-        )
+        ax.errorbar(x[mask], y[mask], yerr=np.abs(yerr[mask]), fmt=marker, ms=2.6, color=color, ecolor=color,
+                    elinewidth=0.58, capsize=0, linestyle="none", label=show_label, alpha=0.78, zorder=3)
 
     ax.axhline(0.0, color="#222222", linewidth=0.85, zorder=1)
     for yy in (-3.0, 3.0):
@@ -276,29 +235,14 @@ def _plot_residuals(ax, series) -> None:
     ax.set_ylabel(r"Residual ($\sigma$)", fontsize=11)
     if drawn:
         ncol = 2 if drawn >= 3 else drawn
-        ax.legend(fontsize=8.2, ncol=ncol, frameon=False,
-                  loc="upper right", handletextpad=0.3, columnspacing=0.9)
+        ax.legend(fontsize=8.2, ncol=ncol, frameon=False, loc="upper right", handletextpad=0.3, columnspacing=0.9)
 
 
-def build_nufnu_figure(
-    energy,
-    labels,
-    curves,
-    series,
-    has_lat: bool,
-    emax: float,
-    *,
-    model_str: str = "",
-    bnname: str = "",
-    bin_start: Optional[float] = None,
-    bin_end: Optional[float] = None,
-    title: Optional[str] = None,
-):
+def build_nufnu_figure(energy, labels, curves, series, has_lat: bool, emax: float, *, model_str: str = "", bnname: str = "",
+                       bin_start: Optional[float] = None, bin_end: Optional[float] = None, title: Optional[str] = None):
     """按审稿发表级样式构建“E^2 dN/dE 模型 + 残差”双联图。"""
-    fig, (ax_top, ax_bot) = plt.subplots(
-        2, 1, figsize=(6.5, 6.0), sharex=True,
-        gridspec_kw=dict(height_ratios=[2.6, 1.0], hspace=0.055),
-    )
+    fig, (ax_top, ax_bot) = plt.subplots(2, 1, figsize=(6.5, 6.0), sharex=True,
+          gridspec_kw=dict(height_ratios=[2.6, 1.0], hspace=0.055))
 
     # ---- 上面板：纯模型 nF 曲线 ----
     for index, (label, y) in enumerate(zip(labels, curves)):
@@ -308,11 +252,8 @@ def build_nufnu_figure(
         mask = np.isfinite(energy) & np.isfinite(array) & (array > 0)
         if not np.any(mask):
             continue
-        ax_top.loglog(
-            np.asarray(energy)[mask], array[mask],
-            linestyle=linestyle, linewidth=linewidth, color=color,
-            label=disp, zorder=5 - index,
-        )
+        ax_top.loglog(np.asarray(energy)[mask], array[mask], linestyle=linestyle, linewidth=linewidth, color=color,
+                      label=disp, zorder=5 - index)
 
     ax_top.set_xlim(5.0, emax * 1.8)
     y_bot, y_top = _original_upper_limit(np.asarray(curves[0], dtype=float))
@@ -361,21 +302,10 @@ def _read_meta_energy_max(reproducibility_dir: Optional[str]) -> Optional[float]
     return None
 
 
-def plot_model_nufnu_with_residuals(
-    bs,
-    spectral_model,
-    plugins,
-    lat_plugin,
-    model_str: str,
-    bnname: str,
-    result_dir: str,
-    bin_start: float,
-    bin_end: float,
-    analysis_mode: str = "gbm+lat",
-    detector_names: Optional[List[str]] = None,
-    reproducibility_dir: Optional[str] = None,
-    plot_style: Optional[dict] = None,
-) -> Optional[str]:
+def plot_model_nufnu_with_residuals(bs, spectral_model, plugins, lat_plugin, model_str: str, bnname: str, result_dir: str,
+                                    bin_start: float, bin_end: float, analysis_mode: str = "gbm+lat",
+                                    detector_names: Optional[List[str]] = None, reproducibility_dir: Optional[str] = None,
+                                    plot_style: Optional[dict] = None) -> Optional[str]:
     """生成“nF 纯模型 + 前向折叠残差”图；返回输出路径，失败返回 None。"""
     def log(msg: str) -> None:
         try:
@@ -410,14 +340,11 @@ def plot_model_nufnu_with_residuals(
         if not series:
             series = _residuals_from_plugins(plugins, lat_plugin, detector_names)
 
-        fig, ax_top, ax_bot = build_nufnu_figure(
-            xs, labels, curves, series, has_lat, emax,
-            model_str=model_str, bnname=bnname, bin_start=bin_start, bin_end=bin_end,
-        )
+        fig, ax_top, ax_bot = build_nufnu_figure(xs, labels, curves, series, has_lat, emax, model_str=model_str, bnname=bnname,
+                                                 bin_start=bin_start, bin_end=bin_end)
 
         suffix = "gbm_lat" if has_lat else "gbm"
-        base = "bs_%s_%s_%s_nufnu_model_resid_%s-%s" % (
-            bnname, model_str, suffix, bin_start, bin_end)
+        base = "bs_%s_%s_%s_nufnu_model_resid_%s-%s" % (bnname, model_str, suffix, bin_start, bin_end)
         pdf_path = os.path.join(result_dir, base + ".pdf")
         save_publication_figure(fig, pdf_path)
         try:

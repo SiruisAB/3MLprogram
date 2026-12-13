@@ -36,12 +36,8 @@ if _trapezoid is None:  # NumPy < 2.0
 
 def _resolve_source_dir(bnname, grb_name) -> str:
     """复刻 project._resolve_gbm_source_dir 的候选顺序。"""
-    candidates = [
-        GBM_DATA_DIR / str(grb_name) / str(bnname),
-        GBM_DATA_DIR / str(bnname),
-        GBM_DATA_DIR / str(grb_name),
-        GBM_DATA_DIR,
-    ]
+    candidates = [GBM_DATA_DIR / str(grb_name) / str(bnname), GBM_DATA_DIR / str(bnname), GBM_DATA_DIR / str(grb_name),
+                  GBM_DATA_DIR]
     for candidate in candidates:
         if candidate.exists():
             return str(candidate)
@@ -110,11 +106,7 @@ def _import_build_model():
 def _build_row(burst_dir: Path, model_dir: Path, bundle: Path) -> dict:
     fp = json.loads((bundle / "fit_parameters.json").read_text(encoding="utf-8"))
     manifest_path = bundle / "manifest.json"
-    manifest = (
-        json.loads(manifest_path.read_text(encoding="utf-8"))
-        if manifest_path.exists()
-        else {}
-    )
+    manifest = (json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {})
     z = np.load(bundle / "posterior_samples.npz", allow_pickle=True)
     samples = z["samples"]
     pnames = [str(x) for x in z["parameter_names"]]
@@ -135,51 +127,25 @@ def _build_row(burst_dir: Path, model_dir: Path, bundle: Path) -> dict:
     else:
         total_emax_kev, model_mode = 3.0e4, "gbm"
     model = build_model(model_str, analysis_mode=model_mode)
-    flux_med, flux_lo, flux_hi = _flux_from_samples(
-        model, samples, pnames, 3.0e4
-    )
-    flux_total_med, _, _ = _flux_from_samples(
-        model, samples, pnames, total_emax_kev
-    )
+    flux_med, flux_lo, flux_hi = _flux_from_samples(model, samples, pnames, 3.0e4)
+    flux_total_med, _, _ = _flux_from_samples(model, samples, pnames, total_emax_kev)
     duration_bin = bin_end - bin_start
 
     stats = fp.get("statistical_measures", {})
     fits_path = model_dir / f"my_results_{bin_start}-{bin_end}.fits"
 
-    row = {
-        "grb_name": meta.get("grb_name"),
-        "bnname": meta.get("bnname"),
-        "model": model_str,
-        "analysis_mode": analysis_mode,
-        "AIC": stats.get("AIC"),
-        "BIC": stats.get("BIC"),
-        "Flux(erg/cm2/s)": flux_med,
-        "FTot(erg/cm2/s)": flux_total_med,
-        "Fluence(erg/cm2)": flux_med * duration_bin,
-        "FBB(erg/cm2/s)": float("nan"),
-        "log_marginal_likelihood": stats.get("log(Z)"),
-        "duration": float(meta.get("duration", duration_bin)),
-        "num_time_bins": int(meta.get("num_time_segments", 1)),
-        "bin_start_time": bin_start,
-        "bin_end_time": bin_end,
-        "bin_duration": duration_bin,
-        "reproducibility_dir": str(bundle),
-        "result_dir": str(model_dir),
-        "source_dir": _resolve_source_dir(meta.get("bnname"), meta.get("grb_name")),
-        "segment_tag": f"bin_{bin_start:g}_{bin_end:g}",
-        "detectors": ",".join(manifest.get("detectors", []) or []),
-        "analysis_status": "completed",
-        "analysis_note": (
-            "GBM+LAT 联合拟合已完成"
-            if "lat" in analysis_mode.lower()
-            else "GBM 拟合已完成"
-        ),
-        "parallel_models": meta.get("parallel_models"),
-        "model_workers": meta.get("model_workers"),
-        "_reconstructed": True,
-        "_flux_err_minus": flux_lo,
-        "_flux_err_plus": flux_hi,
-    }
+    row = {"grb_name": meta.get("grb_name"), "bnname": meta.get("bnname"), "model": model_str, "analysis_mode": analysis_mode,
+           "AIC": stats.get("AIC"), "BIC": stats.get("BIC"), "Flux(erg/cm2/s)": flux_med, "FTot(erg/cm2/s)": flux_total_med,
+           "Fluence(erg/cm2)": flux_med * duration_bin, "FBB(erg/cm2/s)": float("nan"),
+           "log_marginal_likelihood": stats.get("log(Z)"), "duration": float(meta.get("duration", duration_bin)),
+           "num_time_bins": int(meta.get("num_time_segments", 1)), "bin_start_time": bin_start, "bin_end_time": bin_end,
+           "bin_duration": duration_bin, "reproducibility_dir": str(bundle), "result_dir": str(model_dir),
+           "source_dir": _resolve_source_dir(meta.get("bnname"), meta.get("grb_name")),
+           "segment_tag": f"bin_{bin_start:g}_{bin_end:g}", "detectors": ",".join(manifest.get("detectors", []) or []),
+           "analysis_status": "completed",
+           "analysis_note": ("GBM+LAT 联合拟合已完成" if "lat" in analysis_mode.lower() else "GBM 拟合已完成"),
+           "parallel_models": meta.get("parallel_models"), "model_workers": meta.get("model_workers"), "_reconstructed": True,
+           "_flux_err_minus": flux_lo, "_flux_err_plus": flux_hi}
     row.update(_param_errors_from_fits(fits_path))
     return row
 
@@ -199,8 +165,7 @@ def reconstruct(result_root: Path) -> pd.DataFrame:
                 try:
                     rows.append(_build_row(burst_dir, model_dir, bundle))
                 except Exception as exc:  # noqa: BLE001
-                    print(f"  跳过 {burst_dir.name}/{model_dir.name}/{bundle.name}: {exc}",
-                          file=sys.stderr)
+                    print(f"  跳过 {burst_dir.name}/{model_dir.name}/{bundle.name}: {exc}", file=sys.stderr)
     return pd.DataFrame(rows)
 
 

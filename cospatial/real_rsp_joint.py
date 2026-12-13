@@ -43,11 +43,8 @@ KEV_TO_K = t01.KEV_TO_K
 KEV_TO_ERG = t01.KEV_TO_ERG
 
 def _configure_plot_style() -> None:
-    plt.rcParams.update({
-        "font.size": 10.2, "axes.linewidth": 1.1,
-        "xtick.direction": "in", "ytick.direction": "in",
-        "xtick.top": True, "ytick.right": True, "savefig.dpi": 200,
-    })
+    plt.rcParams.update({"font.size": 10.2, "axes.linewidth": 1.1, "xtick.direction": "in", "ytick.direction": "in",
+                        "xtick.top": True, "ytick.right": True, "savefig.dpi": 200})
 
 
 def load_real_bandbb_or_band_samples(mod_dir: Path, model_name: str, max_draws: int = 400, fits_glob: str = "my_results_*.fits") -> dict:
@@ -58,34 +55,16 @@ def load_real_bandbb_or_band_samples(mod_dir: Path, model_name: str, max_draws: 
     n_tot = len(next(iter(pdict.values())))
     idx = np.linspace(0, n_tot - 1, min(max_draws, n_tot), dtype=int)
     if model_name == "band+bb":
-        return {
-            "n_raw": n_tot,
-            "K1": pdict["K_1"][idx], "alpha1": pdict["alpha_1"][idx],
-            "xp1": pdict["xp_1"][idx], "beta1": pdict["beta_1"][idx],
-            "K2": pdict["K_2"][idx], "kT2": pdict["kT_2"][idx],
-        }
-    return {
-        "n_raw": n_tot,
-        "K1": pdict["K"][idx], "alpha1": pdict["alpha"][idx],
-        "xp1": pdict["xp"][idx], "beta1": pdict["beta"][idx],
-        "K2": np.zeros(len(idx)), "kT2": np.full(len(idx), 10.0),
-    }
+        return {"n_raw": n_tot, "K1": pdict["K_1"][idx], "alpha1": pdict["alpha_1"][idx],
+                "xp1": pdict["xp_1"][idx], "beta1": pdict["beta_1"][idx], "K2": pdict["K_2"][idx], "kT2": pdict["kT_2"][idx]}
+    return {"n_raw": n_tot, "K1": pdict["K"][idx], "alpha1": pdict["alpha"][idx],
+            "xp1": pdict["xp"][idx], "beta1": pdict["beta"][idx], "K2": np.zeros(len(idx)), "kT2": np.full(len(idx), 10.0)}
 
 
-def forward_folded_poisson_profile(
-    bnname: str,
-    z: float,
-    dl: float,
-    samples: dict,
-    lat_rsp: dict,
-    dt_v_s: float,
-    eta_grid: np.ndarray,
-    model_presc: str = "G1",
-    dcf_lag_s: float | None = None,
-    dcf_lag_err_s: float | None = None,
-    bkg_psf_scaled: float = 0.0,
-    is_thermal: bool = True,
-) -> dict:
+def forward_folded_poisson_profile(bnname: str, z: float, dl: float, samples: dict, lat_rsp: dict, dt_v_s: float,
+                                   eta_grid: np.ndarray, model_presc: str = "G1", dcf_lag_s: float | None = None,
+                                   dcf_lag_err_s: float | None = None, bkg_psf_scaled: float = 0.0,
+                                   is_thermal: bool = True) -> dict:
     """
     Exact forward-folded Fermi-LAT Poisson Likelihood with shared-Gamma marginalization!
     At each correlated posterior sample s and trial eta_R = log10(q):
@@ -210,12 +189,9 @@ def forward_folded_poisson_profile(
             ir = int(len(above) - 1 - np.argmax(above[::-1]))
             f = (thresh - log_marg[ir]) / min(-1e-12, log_marg[ir + 1] - log_marg[ir]) if ir < len(above) - 1 else 0.0
             q_lr_max = float(10.0 ** (eta_grid[ir] + f * (eta_grid[min(len(above) - 1, ir + 1)] - eta_grid[ir])))
-        return {
-            "log_marg": log_marg, "Delta_lnL": float(ll_max - ll_min), "ln_BF10": float(ln_bf10),
-            "prior_dom": bool((ll_max - ll_min) < 0.25),
-            "q_lr_min": q_lr_min, "q_lr_max": q_lr_max,
-            "q_med": float(10.0 ** pcts[1]),
-        }
+        return {"log_marg": log_marg, "Delta_lnL": float(ll_max - ll_min), "ln_BF10": float(ln_bf10),
+                "prior_dom": bool((ll_max - ll_min) < 0.25), "q_lr_min": q_lr_min, "q_lr_max": q_lr_max,
+                "q_med": float(10.0 ** pcts[1])}
 
     rsp_only_sum = summarize_profile(ll_pois)
 
@@ -235,26 +211,19 @@ def forward_folded_poisson_profile(
     else:
         spec_regime = "CONSISTENT_WITH_BAND"
 
-    return {
-        "bnname": bnname, "prescription": model_presc, "n_valid_samples": n_v,
-        "Gamma_ph_med": float(np.median(gamma_draws)) if is_thermal else np.nan,
-        "r_ph_over_rs_med": float(np.median(r_rs_draws)) if is_thermal else np.nan,
-        "tau_100MeV_q1_med": float(np.median(tau_q1_s[:, 0])),
-        "tau_1GeV_q1_med": float(np.median(tau_q1_s[:, np.argmin(np.abs(em - 1e6))])),
-        "obs_tot": obs_tot, "pred_tau0_tot": pred_tau0_tot,
-        "obs_gt1GeV": obs_gt1, "pred_tau0_gt1GeV": pred_tau0_gt1,
-        "spectral_regime": spec_regime,
-        "prior_dominated": rsp_only_sum["prior_dom"],
-        "Delta_lnL_range": rsp_only_sum["Delta_lnL"],
-        "ln_BF_H1_vs_H0": rsp_only_sum["ln_BF10"],
-        "q_LR_2sig_min": rsp_only_sum["q_lr_min"],
-        "q_LR_2sig_max": rsp_only_sum["q_lr_max"],
-        "q_med_prior_dep": rsp_only_sum["q_med"],
-        "q_LR_2sig_min_with_lag": lag_sum["q_lr_min"] if lag_sum else np.nan,
-        "q_LR_2sig_max_with_lag": lag_sum["q_lr_max"] if lag_sum else np.nan,
-        "ln_BF_with_lag": lag_sum["ln_BF10"] if lag_sum else np.nan,
-        "eta_grid": eta_grid, "log_marg": rsp_only_sum["log_marg"],
-    }
+    return {"bnname": bnname, "prescription": model_presc, "n_valid_samples": n_v,
+            "Gamma_ph_med": float(np.median(gamma_draws)) if is_thermal else np.nan,
+            "r_ph_over_rs_med": float(np.median(r_rs_draws)) if is_thermal else np.nan,
+            "tau_100MeV_q1_med": float(np.median(tau_q1_s[:, 0])),
+            "tau_1GeV_q1_med": float(np.median(tau_q1_s[:, np.argmin(np.abs(em - 1e6))])),
+            "obs_tot": obs_tot, "pred_tau0_tot": pred_tau0_tot, "obs_gt1GeV": obs_gt1, "pred_tau0_gt1GeV": pred_tau0_gt1,
+            "spectral_regime": spec_regime, "prior_dominated": rsp_only_sum["prior_dom"],
+            "Delta_lnL_range": rsp_only_sum["Delta_lnL"], "ln_BF_H1_vs_H0": rsp_only_sum["ln_BF10"],
+            "q_LR_2sig_min": rsp_only_sum["q_lr_min"], "q_LR_2sig_max": rsp_only_sum["q_lr_max"],
+            "q_med_prior_dep": rsp_only_sum["q_med"], "q_LR_2sig_min_with_lag": lag_sum["q_lr_min"] if lag_sum else np.nan,
+            "q_LR_2sig_max_with_lag": lag_sum["q_lr_max"] if lag_sum else np.nan,
+            "ln_BF_with_lag": lag_sum["ln_BF10"] if lag_sum else np.nan,
+            "eta_grid": eta_grid, "log_marg": rsp_only_sum["log_marg"]}
 
 
 def analyze_240905b_real_2bin_rsp():
@@ -307,18 +276,14 @@ def analyze_240905b_real_2bin_rsp():
             lat_pred.append(float(np.sum(((phi * de) @ drm2) * expo_use)))
         pred_med = float(np.median(lat_pred))
         obs_cnt = 0 if seg_tag == "seg1_main" else int(obs2.sum())
-        rows.append({
-            "seg_tag": seg_tag, "interval": tspan, "model": mod, "beta_med": round(float(np.median(s["beta1"])), 3),
-            "fBB_8_1MeV": round(float(np.median(fbb_1m)), 4) if fbb_1m else np.nan,
-            "fBB_8_40MeV": round(float(np.median(fbb_40m)), 4) if fbb_40m else np.nan,
-            "fBB_8_100MeV": round(float(np.median(fbb_100m)), 4) if fbb_100m else np.nan,
-            "expo_s": round(expo_use, 3),
-            "obs_LAT_cnts": obs_cnt,
-            "pred_unbroken_LAT_cnts_med": round(pred_med, 2),
-            "pred_unbroken_LAT_cnts_16": round(float(np.percentile(lat_pred, 16)), 2),
-            "pred_unbroken_LAT_cnts_84": round(float(np.percentile(lat_pred, 84)), 2),
-            "P_zero_if_unbroken": f"{math.exp(-min(700.0, pred_med)):.3e}" if obs_cnt == 0 else "N/A",
-        })
+        rows.append({"seg_tag": seg_tag, "interval": tspan, "model": mod, "beta_med": round(float(np.median(s["beta1"])), 3),
+                    "fBB_8_1MeV": round(float(np.median(fbb_1m)), 4) if fbb_1m else np.nan,
+                    "fBB_8_40MeV": round(float(np.median(fbb_40m)), 4) if fbb_40m else np.nan,
+                    "fBB_8_100MeV": round(float(np.median(fbb_100m)), 4) if fbb_100m else np.nan, "expo_s": round(expo_use, 3),
+                    "obs_LAT_cnts": obs_cnt, "pred_unbroken_LAT_cnts_med": round(pred_med, 2),
+                    "pred_unbroken_LAT_cnts_16": round(float(np.percentile(lat_pred, 16)), 2),
+                    "pred_unbroken_LAT_cnts_84": round(float(np.percentile(lat_pred, 84)), 2),
+                    "P_zero_if_unbroken": f"{math.exp(-min(700.0, pred_med)):.3e}" if obs_cnt == 0 else "N/A"})
     df24 = pd.DataFrame(rows)
     df24.to_csv(OUT_DIR / "grb240905b_real_rsp_2bin_check.csv", index=False)
     print("\n=== GRB 240905B REAL 2-BIN RSP + BANDPASS CHECK ===")
@@ -366,25 +331,19 @@ def main(out_dir: Path | str | None = None, root: Path | str | None = None):
         bkg_sc = float(r["lat_bkg_psf_scaled"]) if np.isfinite(r["lat_bkg_psf_scaled"]) else 0.0
 
         for mod_p in ["G1", "G2_coll"]:
-            out_r = forward_folded_poisson_profile(
-                bn, z, dl, s, lat_rsp, dt_use, eta_grid, model_presc=mod_p,
-                dcf_lag_s=lag_v, dcf_lag_err_s=lag_e, bkg_psf_scaled=bkg_sc, is_thermal=True,
-            )
+            out_r = forward_folded_poisson_profile(bn, z, dl, s, lat_rsp, dt_use, eta_grid, model_presc=mod_p,
+                                                   dcf_lag_s=lag_v, dcf_lag_err_s=lag_e, bkg_psf_scaled=bkg_sc, is_thermal=True)
             profile_store[(bn, mod_p)] = out_r
             rsp_rows.append({
                 "bnname": bn, "z": z, "dt_use_s": round(dt_use, 4), "dt_provenance": dt_note,
-                "dcf_lag_s": round(lag_v, 3) if lag_v is not None else np.nan,
-                "prescription": mod_p,
-                "Gamma_ph_med": round(out_r["Gamma_ph_med"], 1),
-                "r_ph_over_rs_med": round(out_r["r_ph_over_rs_med"], 2),
+                "dcf_lag_s": round(lag_v, 3) if lag_v is not None else np.nan, "prescription": mod_p,
+                "Gamma_ph_med": round(out_r["Gamma_ph_med"], 1), "r_ph_over_rs_med": round(out_r["r_ph_over_rs_med"], 2),
                 "tau_100MeV_q1_med": float(f"{out_r['tau_100MeV_q1_med']:.3e}"),
                 "tau_1GeV_q1_med": float(f"{out_r['tau_1GeV_q1_med']:.3e}"),
                 "obs_tot": int(out_r["obs_tot"]), "pred_tau0_tot": round(out_r["pred_tau0_tot"], 2),
                 "obs_gt1GeV": int(out_r["obs_gt1GeV"]), "pred_tau0_gt1GeV": round(out_r["pred_tau0_gt1GeV"], 2),
-                "spectral_regime": out_r["spectral_regime"],
-                "prior_dominated": out_r["prior_dominated"],
-                "Delta_lnL_range": round(out_r["Delta_lnL_range"], 3),
-                "ln_BF_H1_vs_H0": round(out_r["ln_BF_H1_vs_H0"], 3),
+                "spectral_regime": out_r["spectral_regime"], "prior_dominated": out_r["prior_dominated"],
+                "Delta_lnL_range": round(out_r["Delta_lnL_range"], 3), "ln_BF_H1_vs_H0": round(out_r["ln_BF_H1_vs_H0"], 3),
                 "q_LR_2sig_min": round(out_r["q_LR_2sig_min"], 3),
                 "q_LR_2sig_max": round(out_r["q_LR_2sig_max"], 3) if np.isfinite(out_r["q_LR_2sig_max"]) else "inf",
                 "q_LR_2sig_min_with_lag": round(out_r["q_LR_2sig_min_with_lag"], 3) if np.isfinite(out_r["q_LR_2sig_min_with_lag"]) else np.nan,
@@ -472,31 +431,12 @@ def main(out_dir: Path | str | None = None, root: Path | str | None = None):
     # Fig 6: Real Correlated SAMPLES Photosphere vs Resolved MVT Compactness across Clean z+BB Bursts
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.8, 5.2))
     sub_ph = df_clean[(df_clean["strong_bb_rescreen_clean"] == True) & df_clean["Gamma_ph_samples_med"].notna()].copy()
-    offsets_6a = {
-        "bn090510016": (-56, 4),
-        "bn130518580": (6, 2),
-        "bn141028455": (6, 3),
-        "bn100728095": (-58, 7),
-        "bn180720598": (6, -9),
-        "bn131231198": (-58, -3),
-        "bn190114873": (6, -4),
-        "bn091127976": (6, -4),
-    }
-    offsets_6b = {
-        "bn090510016": (6, -3),
-        "bn190114873": (6, -3),
-        "bn210619999": (6, -3),
-        "bn131231198": (-56, 4),
-        "bn130702004": (6, -4),
-        "bn180720598": (6, -3),
-        "bn100728095": (6, -3),
-        "bn130518580": (-60, 4),
-        "bn141028455": (6, -6),
-        "bn171010792": (-28, 10),
-        "bn201020732": (-28, -14),
-        "bn091127976": (-56, -4),
-        "bn211023546": (6, 4),
-    }
+    offsets_6a = {"bn090510016": (-56, 4), "bn130518580": (6, 2), "bn141028455": (6, 3), "bn100728095": (-58, 7),
+                  "bn180720598": (6, -9), "bn131231198": (-58, -3), "bn190114873": (6, -4), "bn091127976": (6, -4)}
+    offsets_6b = {"bn090510016": (6, -3), "bn190114873": (6, -3), "bn210619999": (6, -3), "bn131231198": (-56, 4),
+                  "bn130702004": (6, -4), "bn180720598": (6, -3), "bn100728095": (6, -3), "bn130518580": (-60, 4),
+                  "bn141028455": (6, -6), "bn171010792": (-28, 10), "bn201020732": (-28, -14), "bn091127976": (-56, -4),
+                  "bn211023546": (6, 4)}
     if len(sub_ph):
         for _, rr in sub_ph.iterrows():
             bn = str(rr["bnname"])
@@ -542,17 +482,9 @@ def main(out_dir: Path | str | None = None, root: Path | str | None = None):
     df_g1 = df_rsp[df_rsp["prescription"] == "G1"].copy()
     ax1.errorbar(df_g1["pred_tau0_tot"], df_g1["obs_tot"], fmt="s", ms=7.0, color="#2563eb", label="All >100 MeV LAT counts")
     ax1.errorbar(df_g1["pred_tau0_gt1GeV"] + 0.05, df_g1["obs_gt1GeV"] + 0.05, fmt="^", ms=7.0, color="#dc2626", label=">1 GeV LAT counts (+0.05 floor)")
-    offsets_7a = {
-        "bn190114873": (-58, 4),
-        "bn090510016": (6, 2),
-        "bn180720598": (6, 2),
-        "bn141028455": (-56, 4),
-        "bn130518580": (6, -4),
-        "bn211023546": (6, -4),
-        "bn100728095": (6, -3),
-        "bn131231198": (-56, 4),
-        "bn091127976": (-12, -13),
-    }
+    offsets_7a = {"bn190114873": (-58, 4), "bn090510016": (6, 2), "bn180720598": (6, 2), "bn141028455": (-56, 4),
+                  "bn130518580": (6, -4), "bn211023546": (6, -4), "bn100728095": (6, -3), "bn131231198": (-56, 4),
+                  "bn091127976": (-12, -13)}
     for _, rr in df_g1.iterrows():
         bn = str(rr["bnname"])
         ox, oy = offsets_7a.get(bn, (4, 3))

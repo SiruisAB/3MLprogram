@@ -71,18 +71,15 @@ def main(argv=None) -> int:
     has_lat = "lat" in str(meta.get("analysis_mode", "gbm+lat")).lower() and any(d == "LAT" for d, *_ in series)
     emax = float(meta.get("energy_max_keV", 1e8 if has_lat else 4e4))
 
-    fig, ax_top, ax_bot = nfr.build_nufnu_figure(
-        energy, labels, curves, series, has_lat, emax,
-        model_str=model, bnname=bnname, bin_start=b0, bin_end=b1,
-    )
+    fig, ax_top, ax_bot = nfr.build_nufnu_figure(energy, labels, curves, series, has_lat, emax, model_str=model, bnname=bnname,
+                                                 bin_start=b0, bin_end=b1)
 
     suffix = "gbm_lat" if has_lat else "gbm"
     if args.out:
         out = args.out
     else:
         tag = "%s-%s" % (b0 if b0 is not None else "na", b1 if b1 is not None else "na")
-        out = os.path.join(model_dir, "bs_%s_%s_%s_nufnu_model_resid_%s_redraw.pdf" % (
-            bnname, model, suffix, tag))
+        out = os.path.join(model_dir, "bs_%s_%s_%s_nufnu_model_resid_%s_redraw.pdf" % (bnname, model, suffix, tag))
     os.makedirs(os.path.dirname(out), exist_ok=True)
     save_publication_figure(fig, out)
     try:

@@ -79,26 +79,16 @@ def _parameter_metadata(model) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for name, parameter in getattr(model, "parameters", {}).items():
         prior = getattr(parameter, "prior", None)
-        rows.append(
-            {
-                "name": str(name),
-                "value": _json_value(getattr(parameter, "value", None)),
-                "unit": str(getattr(parameter, "unit", "")),
-                "minimum": _json_value(getattr(parameter, "min_value", None)),
-                "maximum": _json_value(getattr(parameter, "max_value", None)),
-                "free": str(name) in free_names,
-                "prior": None if prior is None else str(prior),
-            }
-        )
+        rows.append({"name": str(name), "value": _json_value(getattr(parameter, "value", None)),
+                    "unit": str(getattr(parameter, "unit", "")), "minimum": _json_value(getattr(parameter, "min_value", None)),
+                    "maximum": _json_value(getattr(parameter, "max_value", None)), "free": str(name) in free_names,
+                    "prior": None if prior is None else str(prior)})
     return rows
 
 
 def _save_posterior_samples(results, output: Path, parameter_names: list[str]) -> int:
     samples = np.asarray(results.samples, dtype=float)
-    payload: dict[str, Any] = {
-        "samples": samples,
-        "parameter_names": np.asarray(parameter_names, dtype="U"),
-    }
+    payload: dict[str, Any] = {"samples": samples, "parameter_names": np.asarray(parameter_names, dtype="U")}
     log_probability = getattr(results, "log_probability", None)
     if log_probability is not None:
         payload["log_probability"] = np.asarray(log_probability, dtype=float)
@@ -106,14 +96,8 @@ def _save_posterior_samples(results, output: Path, parameter_names: list[str]) -
     return int(samples.shape[1]) if samples.ndim == 2 else 0
 
 
-def _posterior_curve_quantiles(
-    results,
-    model,
-    shape,
-    components,
-    energies: np.ndarray,
-    max_curves: int,
-) -> tuple[dict[str, np.ndarray], int]:
+def _posterior_curve_quantiles(results, model, shape, components, energies: np.ndarray,
+                               max_curves: int) -> tuple[dict[str, np.ndarray], int]:
     samples = np.asarray(results.samples, dtype=float)
     free_parameters = list(getattr(model, "free_parameters", {}).values())
     if samples.ndim != 2 or samples.shape[0] != len(free_parameters) or samples.shape[1] == 0:
@@ -145,17 +129,8 @@ def _posterior_curve_quantiles(
 
 
 def export_spectral_reproducibility_bundle(
-    analysis,
-    *,
-    result_dir: str | Path,
-    grb_name: str,
-    bnname: str,
-    model_name: str,
-    bin_start: float,
-    bin_end: float,
-    analysis_mode: str,
-    detector_names: Iterable[str] = (),
-    energy_points: int = DEFAULT_ENERGY_POINTS,
+    analysis, *, result_dir: str | Path, grb_name: str, bnname: str, model_name: str, bin_start: float, bin_end: float,
+    analysis_mode: str, detector_names: Iterable[str] = (), energy_points: int = DEFAULT_ENERGY_POINTS,
     posterior_curves: int = DEFAULT_POSTERIOR_CURVES,
 ) -> Path:
     """Save exact model curves, posterior samples, and fit metadata."""
@@ -173,12 +148,7 @@ def export_spectral_reproducibility_bundle(
     parameter_names = list(getattr(model, "free_parameters", {}).keys())
     sample_count = _save_posterior_samples(results, output / "posterior_samples.npz", parameter_names)
     quantiles, curve_count = _posterior_curve_quantiles(
-        results,
-        model,
-        shape,
-        components,
-        energies,
-        max_curves=posterior_curves,
+        results, model, shape, components, energies, max_curves=posterior_curves,
     )
 
     columns = [energies]
@@ -186,13 +156,7 @@ def export_spectral_reproducibility_bundle(
     for name, values in median_curves.items():
         columns.extend([values, KEV_TO_ERG * energies**2 * values])
         headers.extend([f"{name}_dnde_ph_cm-2_s-1_keV-1", f"{name}_sed_erg_cm-2_s-1"])
-    np.savetxt(
-        output / "model_sed.csv",
-        np.column_stack(columns),
-        delimiter=",",
-        header=",".join(headers),
-        comments="",
-    )
+    np.savetxt(output / "model_sed.csv", np.column_stack(columns), delimiter=",", header=",".join(headers), comments="")
 
     if quantiles:
         columns = [energies]
@@ -201,54 +165,25 @@ def export_spectral_reproducibility_bundle(
             for row, label in zip(values, ("p16", "p50", "p84")):
                 columns.append(KEV_TO_ERG * energies**2 * row)
                 headers.append(f"{name}_sed_{label}_erg_cm-2_s-1")
-        np.savetxt(
-            output / "model_sed_posterior.csv",
-            np.column_stack(columns),
-            delimiter=",",
-            header=",".join(headers),
-            comments="",
-        )
+        np.savetxt(output / "model_sed_posterior.csv", np.column_stack(columns), delimiter=",", header=",".join(headers),
+                   comments="")
 
-    fit_metadata = {
-        "grb_name": grb_name,
-        "bnname": bnname,
-        "model": model_name,
-        "analysis_mode": analysis_mode,
-        "bin_start_s": float(bin_start),
-        "bin_end_s": float(bin_end),
-        "energy_min_keV": 8.0,
-        "energy_max_keV": energy_max,
-        "parameters": _parameter_metadata(model),
-        "statistical_measures": _json_value(getattr(results, "statistical_measures", {}).to_dict()),
-    }
-    (output / "fit_parameters.json").write_text(
-        json.dumps(fit_metadata, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+    fit_metadata = {"grb_name": grb_name, "bnname": bnname, "model": model_name, "analysis_mode": analysis_mode,
+                    "bin_start_s": float(bin_start), "bin_end_s": float(bin_end), "energy_min_keV": 8.0,
+                    "energy_max_keV": energy_max, "parameters": _parameter_metadata(model),
+                    "statistical_measures": _json_value(getattr(results, "statistical_measures", {}).to_dict())}
+    (output / "fit_parameters.json").write_text(json.dumps(fit_metadata, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    manifest = {
-        "format_version": 1,
-        "description": "Self-contained spectral-fit products for figure reproduction",
-        "grb_name": grb_name,
-        "bnname": bnname,
-        "model": model_name,
-        "analysis_mode": analysis_mode,
-        "time_bin_s": [float(bin_start), float(bin_end)],
-        "detectors": [str(name) for name in detector_names],
-        "component_columns": list(median_curves),
-        "posterior_sample_count": sample_count,
-        "posterior_curve_count": curve_count,
-        "energy_grid_points": int(energy_points),
-        "files": {
-            "median_model_sed": "model_sed.csv",
-            "posterior_model_sed": "model_sed_posterior.csv" if quantiles else None,
-            "posterior_samples": "posterior_samples.npz",
-            "fit_parameters": "fit_parameters.json",
-            "folded_counts_plot": "folded_counts_plot.json",
-        },
-    }
-    (output / "manifest.json").write_text(
-        json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+    manifest = {"format_version": 1, "description": "Self-contained spectral-fit products for figure reproduction",
+                "grb_name": grb_name, "bnname": bnname, "model": model_name, "analysis_mode": analysis_mode,
+                "time_bin_s": [float(bin_start), float(bin_end)], "detectors": [str(name) for name in detector_names],
+                "component_columns": list(median_curves), "posterior_sample_count": sample_count,
+                "posterior_curve_count": curve_count, "energy_grid_points": int(energy_points),
+                "files": {"median_model_sed": "model_sed.csv",
+                "posterior_model_sed": "model_sed_posterior.csv" if quantiles else None,
+                "posterior_samples": "posterior_samples.npz", "fit_parameters": "fit_parameters.json",
+                "folded_counts_plot": "folded_counts_plot.json"}}
+    (output / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
     return output
 
 
@@ -260,15 +195,12 @@ def export_counts_figure_data(figure, output_dir: str | Path) -> Path:
         for line_index, line in enumerate(ax.get_lines()):
             lines.append(
                 {
-                    "index": line_index,
-                    "label": str(line.get_label()),
+                    "index": line_index, "label": str(line.get_label()),
                     "x": _json_value(np.asarray(line.get_xdata(), dtype=float).tolist()),
                     "y": _json_value(np.asarray(line.get_ydata(), dtype=float).tolist()),
                     "color": _json_value(np.asarray(line.get_color()))
                     if not isinstance(line.get_color(), str)
-                    else str(line.get_color()),
-                    "linestyle": str(line.get_linestyle()),
-                    "marker": str(line.get_marker()),
+                    else str(line.get_color()), "linestyle": str(line.get_linestyle()), "marker": str(line.get_marker()),
                 }
             )
         collections = []
@@ -281,27 +213,13 @@ def export_counts_figure_data(figure, output_dir: str | Path) -> Path:
             if hasattr(collection, "get_offsets"):
                 offsets = _json_value(np.asarray(collection.get_offsets(), dtype=float).tolist())
             collections.append({"index": collection_index, "segments": segments, "offsets": offsets})
-        axes_payload.append(
-            {
-                "index": axis_index,
-                "title": ax.get_title(),
-                "xlabel": ax.get_xlabel(),
-                "ylabel": ax.get_ylabel(),
-                "xscale": ax.get_xscale(),
-                "yscale": ax.get_yscale(),
-                "xlim": _json_value(list(ax.get_xlim())),
-                "ylim": _json_value(list(ax.get_ylim())),
-                "lines": lines,
-                "collections": collections,
-            }
-        )
+        axes_payload.append({"index": axis_index, "title": ax.get_title(), "xlabel": ax.get_xlabel(), "ylabel": ax.get_ylabel(),
+                            "xscale": ax.get_xscale(), "yscale": ax.get_yscale(), "xlim": _json_value(list(ax.get_xlim())),
+                            "ylim": _json_value(list(ax.get_ylim())), "lines": lines, "collections": collections})
 
     output = Path(output_dir) / "folded_counts_plot.json"
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(
-        json.dumps({"format_version": 1, "axes": axes_payload}, indent=2, ensure_ascii=False),
-        encoding="utf-8",
-    )
+    output.write_text(json.dumps({"format_version": 1, "axes": axes_payload}, indent=2, ensure_ascii=False), encoding="utf-8")
     return output
 
 
@@ -333,33 +251,19 @@ def _display_indices(x: np.ndarray, y: np.ndarray, max_points: int) -> np.ndarra
     return valid[selected]
 
 
-def redraw_counts_figure_data(
-    source_json: str | Path,
-    output_path: str | Path,
-    *,
-    max_gbm_points: int = 60,
-) -> Path:
+def redraw_counts_figure_data(source_json: str | Path, output_path: str | Path, *, max_gbm_points: int = 60) -> Path:
     """Redraw a folded-count diagnostic from its saved figure arrays."""
     import matplotlib.pyplot as plt
 
-    from .publication_style import (
-        DIAGNOSTIC_PANEL_FIGSIZE,
-        save_publication_figure,
-        style_diagnostic_figure,
-    )
+    from .publication_style import (DIAGNOSTIC_PANEL_FIGSIZE, save_publication_figure, style_diagnostic_figure)
 
     payload = json.loads(Path(source_json).read_text(encoding="utf-8"))
     axes_payload = payload.get("axes", [])
     if len(axes_payload) < 2:
         raise ValueError("Folded-count export must contain count and residual axes")
 
-    fig, (count_ax, residual_ax) = plt.subplots(
-        2,
-        1,
-        sharex=True,
-        figsize=DIAGNOSTIC_PANEL_FIGSIZE,
-        gridspec_kw={"height_ratios": (2.0, 1.0)},
-    )
+    fig, (count_ax, residual_ax) = plt.subplots(2, 1, sharex=True, figsize=DIAGNOSTIC_PANEL_FIGSIZE,
+          gridspec_kw={"height_ratios": (2.0, 1.0)})
     count_payload, residual_payload = axes_payload[:2]
     count_lines = count_payload["lines"]
     count_collections = count_payload["collections"]
@@ -382,25 +286,11 @@ def redraw_counts_figure_data(
         data_y = np.asarray(data_line["y"], dtype=float)
         limit = len(data_x) if name.upper() == "LAT" else int(max_gbm_points)
         indices = _display_indices(data_x, data_y, limit)
-        xerr = _segment_errors(
-            count_collections[2 * dataset_index]["segments"], data_x, 0
-        )[:, indices]
-        yerr = _segment_errors(
-            count_collections[2 * dataset_index + 1]["segments"], data_y, 1
-        )[:, indices]
-        count_ax.errorbar(
-            data_x[indices],
-            data_y[indices],
-            xerr=xerr,
-            yerr=yerr,
-            fmt="o",
-            ms=3.2 if name.upper() == "LAT" else 2.2,
-            color=color,
-            markeredgewidth=0,
-            elinewidth=0.55,
-            capsize=0,
-            label=name,
-        )
+        xerr = _segment_errors(count_collections[2 * dataset_index]["segments"], data_x, 0)[:, indices]
+        yerr = _segment_errors(count_collections[2 * dataset_index + 1]["segments"], data_y, 1)[:, indices]
+        count_ax.errorbar(data_x[indices], data_y[indices], xerr=xerr, yerr=yerr, fmt="o",
+                          ms=3.2 if name.upper() == "LAT" else 2.2, color=color, markeredgewidth=0, elinewidth=0.55, capsize=0,
+                          label=name)
         plotted_x.extend((model_x, data_x[indices]))
         plotted_y.extend((model_y, data_y[indices]))
 
@@ -408,20 +298,10 @@ def redraw_counts_figure_data(
         residual_x = np.asarray(residual_line["x"], dtype=float)
         residual_y = np.asarray(residual_line["y"], dtype=float)
         residual_indices = _display_indices(residual_x, residual_y, limit)
-        residual_yerr = _segment_errors(
-            residual_collections[dataset_index]["segments"], residual_y, 1
-        )[:, residual_indices]
-        residual_ax.errorbar(
-            residual_x[residual_indices],
-            residual_y[residual_indices],
-            yerr=residual_yerr,
-            fmt="o",
-            ms=3.0 if name.upper() == "LAT" else 2.0,
-            color=color,
-            markeredgewidth=0,
-            elinewidth=0.55,
-            capsize=0,
-        )
+        residual_yerr = _segment_errors(residual_collections[dataset_index]["segments"], residual_y, 1)[:, residual_indices]
+        residual_ax.errorbar(residual_x[residual_indices], residual_y[residual_indices], yerr=residual_yerr, fmt="o",
+                             ms=3.0 if name.upper() == "LAT" else 2.0, color=color, markeredgewidth=0, elinewidth=0.55,
+                             capsize=0)
 
     finite_x = np.concatenate(plotted_x)
     finite_x = finite_x[np.isfinite(finite_x) & (finite_x > 0)]

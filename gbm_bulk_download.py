@@ -30,12 +30,8 @@ BASE = "https://heasarc.gsfc.nasa.gov/FTP/fermi/data/gbm/bursts"
 SAVE_ROOT = Path("/home/mxr/gbm_bursts")
 
 # year -> real storage dir (years not listed here are stored under SAVE_ROOT)
-YEAR_DIR_MAP = {
-    2008: Path("/home/data1/gbm_bursts"),
-    2009: Path("/home/data1/gbm_bursts"),
-    2010: Path("/home/data2/gbm_bursts"),
-    2011: Path("/home/data2/gbm_bursts"),
-}
+YEAR_DIR_MAP = {2008: Path("/home/data1/gbm_bursts"), 2009: Path("/home/data1/gbm_bursts"),
+                2010: Path("/home/data2/gbm_bursts"), 2011: Path("/home/data2/gbm_bursts")}
 
 WORKERS = 12
 RETRIES = 3
@@ -45,18 +41,11 @@ MIN_FREE_GB = 5.0        # abort burst if target mount has less free space
 
 HEADERS = {"User-Agent": "Mozilla/5.0 (gbm-bulk-downloader/1.0)"}
 
-ROW_RE = re.compile(
-    r'<a href="([^"?/][^"]*)">[^<]+</a>\s+\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s+[\d.]+[KMG]?'
-)
+ROW_RE = re.compile(r'<a href="([^"?/][^"]*)">[^<]+</a>\s+\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s+[\d.]+[KMG]?')
 BURST_RE = re.compile(r'bn\d{9}')
 
 # keep: detector/data fits, pha, rsp family, total lightcurve pdf
-KEEP_RE = re.compile(
-    r'glg_(tte|trigdat|bcat|tcat)_.*\.fit'
-    r'|.*\.pha'
-    r'|.*\.rsp\d*'
-    r'|glg_lc_tot_.*\.pdf'
-)
+KEEP_RE = re.compile(r'glg_(tte|trigdat|bcat|tcat)_.*\.fit' r'|.*\.pha' r'|.*\.rsp\d*' r'|glg_lc_tot_.*\.pdf')
 
 _progress_lock = threading.Lock()
 _stats = {"bursts_done": 0, "bursts_skip": 0, "files_ok": 0, "files_skip": 0, "files_fail": 0}

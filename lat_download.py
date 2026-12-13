@@ -21,22 +21,11 @@ DEFAULT_PAD_AFTER_S = 2000.0
 DEFAULT_ENERGY_MIN_MEV = 100.0
 DEFAULT_ENERGY_MAX_MEV = 100000.0
 LAT_QUERY_URL = "https://fermi.gsfc.nasa.gov/cgi-bin/ssc/LAT/LATDataQuery.cgi"
-QUERY_RESULT_PATTERN = re.compile(
-    r"https://fermi\.gsfc\.nasa\.gov/cgi-bin/ssc/LAT/QueryResults\.cgi\?id=L[\dA-F]+"
-)
-FITS_URL_PATTERN = re.compile(
-    r"https://fermi\.gsfc\.nasa\.gov/FTP/fermi/data/lat/queries/[^\s\"<>]+\.fits"
-)
+QUERY_RESULT_PATTERN = re.compile(r"https://fermi\.gsfc\.nasa\.gov/cgi-bin/ssc/LAT/QueryResults\.cgi\?id=L[\dA-F]+")
+FITS_URL_PATTERN = re.compile(r"https://fermi\.gsfc\.nasa\.gov/FTP/fermi/data/lat/queries/[^\s\"<>]+\.fits")
 
 
-def _request_with_retry(
-    request: Callable,
-    *,
-    attempts: int,
-    sleep: Callable[[float], None],
-    session,
-    **kwargs,
-):
+def _request_with_retry(request: Callable, *, attempts: int, sleep: Callable[[float], None], session, **kwargs):
     if attempts < 1:
         raise ValueError("request_retries 必须至少为 1")
     for attempt in range(attempts):
@@ -86,24 +75,12 @@ def _target_from_row(row: pd.Series) -> LatDownloadTarget:
     position = [part.strip() for part in str(row["ra,dec"]).split(",")]
     if len(position) != 2:
         raise ValueError(f"{bnname}: ra,dec 格式无效")
-    return LatDownloadTarget(
-        bnname=bnname,
-        grb_name=grb_name,
-        trigger_met=float(row["trigger_met"]),
-        t0=float(row["T0"]),
-        t1=float(row["T1"]),
-        ra=float(position[0]),
-        dec=float(position[1]),
-    )
+    return LatDownloadTarget(bnname=bnname, grb_name=grb_name, trigger_met=float(row["trigger_met"]), t0=float(row["T0"]),
+                             t1=float(row["T1"]), ra=float(position[0]), dec=float(position[1]))
 
 
-def select_targets(
-    frame: pd.DataFrame,
-    *,
-    bnnames: Optional[Sequence[str]] = None,
-    year: Optional[int] = None,
-    month_from: int = 1,
-) -> list[LatDownloadTarget]:
+def select_targets(frame: pd.DataFrame, *, bnnames: Optional[Sequence[str]] = None, year: Optional[int] = None,
+                   month_from: int = 1) -> list[LatDownloadTarget]:
     required = {"trigname", "gcn_name", "trigger_met", "ra,dec", "T0", "T1"}
     missing = sorted(required.difference(frame.columns))
     if missing:
@@ -132,58 +109,24 @@ def select_targets(
     return [_target_from_row(row) for _, row in selected.iterrows()]
 
 
-def load_targets(
-    catalog_xls: Path = DEFAULT_CATALOG_XLS,
-    *,
-    bnnames: Optional[Sequence[str]] = None,
-    year: Optional[int] = None,
-    month_from: int = 1,
-) -> list[LatDownloadTarget]:
+def load_targets(catalog_xls: Path = DEFAULT_CATALOG_XLS, *, bnnames: Optional[Sequence[str]] = None,
+                 year: Optional[int] = None, month_from: int = 1) -> list[LatDownloadTarget]:
     frame = pd.read_excel(Path(catalog_xls).expanduser(), sheet_name="GCN")
     return select_targets(frame, bnnames=bnnames, year=year, month_from=month_from)
 
 
-def download_lat_data_http(
-    *,
-    ra: float,
-    dec: float,
-    radius: float,
-    tstart: int,
-    tstop: int,
-    destination: Path,
-    energy_min: float = DEFAULT_ENERGY_MIN_MEV,
-    energy_max: float = DEFAULT_ENERGY_MAX_MEV,
-    session=None,
-    sleep: Callable[[float], None] = time.sleep,
-    poll_interval: float = 15.0,
-    max_polls: int = 40,
-    request_retries: int = 3,
-) -> list[Path]:
+def download_lat_data_http(*, ra: float, dec: float, radius: float, tstart: int, tstop: int, destination: Path,
+                           energy_min: float = DEFAULT_ENERGY_MIN_MEV, energy_max: float = DEFAULT_ENERGY_MAX_MEV, session=None,
+                           sleep: Callable[[float], None] = time.sleep, poll_interval: float = 15.0, max_polls: int = 40,
+                           request_retries: int = 3) -> list[Path]:
     http = session or requests.Session()
     headers = {"User-Agent": "grb-project/1.0"}
-    payload = {
-        "coordfield": f"{float(ra):g},{float(dec):g}",
-        "coordsystem": "J2000",
-        "shapefield": f"{float(radius):g}",
-        "radius": f"{float(radius):g}",
-        "timefield": f"{int(tstart)},{int(tstop)}",
-        "timetype": "MET",
-        "energyfield": f"{float(energy_min):g},{float(energy_max):g}",
-        "photonOrExtendedOrNone": "Extended",
-        "spacecraft": "on",
-        "destination": "query",
-        "submit": "Start Search",
-    }
-    response = _request_with_retry(
-        http.post,
-        attempts=request_retries,
-        sleep=sleep,
-        session=http,
-        url=LAT_QUERY_URL,
-        data=payload,
-        headers=headers,
-        timeout=60,
-    )
+    payload = {"coordfield": f"{float(ra):g},{float(dec):g}", "coordsystem": "J2000", "shapefield": f"{float(radius):g}",
+               "radius": f"{float(radius):g}", "timefield": f"{int(tstart)},{int(tstop)}", "timetype": "MET",
+               "energyfield": f"{float(energy_min):g},{float(energy_max):g}", "photonOrExtendedOrNone": "Extended",
+               "spacecraft": "on", "destination": "query", "submit": "Start Search"}
+    response = _request_with_retry(http.post, attempts=request_retries, sleep=sleep, session=http, url=LAT_QUERY_URL,
+                                   data=payload, headers=headers, timeout=60)
     match = QUERY_RESULT_PATTERN.search(response.text)
     if match is None:
         raise RuntimeError("Fermi LAT 查询响应中没有结果页面链接")
@@ -193,15 +136,8 @@ def download_lat_data_http(
     for poll_index in range(max_polls):
         if poll_index:
             sleep(poll_interval)
-        result = _request_with_retry(
-            http.get,
-            attempts=request_retries,
-            sleep=sleep,
-            session=http,
-            url=result_url,
-            headers=headers,
-            timeout=60,
-        )
+        result = _request_with_retry(http.get, attempts=request_retries, sleep=sleep, session=http, url=result_url,
+                                     headers=headers, timeout=60)
         file_urls = list(dict.fromkeys(FITS_URL_PATTERN.findall(result.text)))
         if file_urls:
             break
@@ -213,16 +149,8 @@ def download_lat_data_http(
     paths: list[Path] = []
     for file_url in file_urls:
         path = destination / Path(file_url).name
-        download = _request_with_retry(
-            http.get,
-            attempts=request_retries,
-            sleep=sleep,
-            session=http,
-            url=file_url,
-            headers=headers,
-            stream=True,
-            timeout=120,
-        )
+        download = _request_with_retry(http.get, attempts=request_retries, sleep=sleep, session=http, url=file_url,
+                                       headers=headers, stream=True, timeout=120)
         with path.open("wb") as output:
             for chunk in download.iter_content(chunk_size=1024 * 1024):
                 if chunk:
@@ -231,47 +159,24 @@ def download_lat_data_http(
     return paths
 
 
-def download_target(
-    target: LatDownloadTarget,
-    *,
-    data_root: Path = DEFAULT_DATA_ROOT,
-    radius: float = DEFAULT_RADIUS_DEG,
-    pad_before: float = DEFAULT_PAD_BEFORE_S,
-    pad_after: float = DEFAULT_PAD_AFTER_S,
-    downloader: Callable = download_lat_data_http,
-) -> LatDownloadResult:
+def download_target(target: LatDownloadTarget, *, data_root: Path = DEFAULT_DATA_ROOT, radius: float = DEFAULT_RADIUS_DEG,
+                    pad_before: float = DEFAULT_PAD_BEFORE_S, pad_after: float = DEFAULT_PAD_AFTER_S,
+                    downloader: Callable = download_lat_data_http) -> LatDownloadResult:
     destination = Path(data_root).expanduser() / target.grb_name
     destination.mkdir(parents=True, exist_ok=True)
     tstart = int(target.trigger_met + target.t0 - float(pad_before))
     tstop = int(target.trigger_met + target.t1 + float(pad_after))
-    downloader(
-        ra=target.ra,
-        dec=target.dec,
-        radius=float(radius),
-        tstart=tstart,
-        tstop=tstop,
-        destination=destination,
-    )
+    downloader(ra=target.ra, dec=target.dec, radius=float(radius), tstart=tstart, tstop=tstop, destination=destination)
     return LatDownloadResult(target=target, destination=destination, tstart=tstart, tstop=tstop)
 
 
-def download_targets(
-    targets: Iterable[LatDownloadTarget],
-    *,
-    data_root: Path = DEFAULT_DATA_ROOT,
-    downloader: Callable = download_lat_data_http,
-) -> list[LatDownloadResult]:
+def download_targets(targets: Iterable[LatDownloadTarget], *, data_root: Path = DEFAULT_DATA_ROOT,
+                     downloader: Callable = download_lat_data_http) -> list[LatDownloadResult]:
     return [download_target(target, data_root=data_root, downloader=downloader) for target in targets]
 
 
-def run_download(
-    *,
-    bnnames: Optional[Sequence[str]],
-    year: Optional[int],
-    month_from: int,
-    catalog_xls: Path = DEFAULT_CATALOG_XLS,
-    data_root: Path = DEFAULT_DATA_ROOT,
-) -> list[LatDownloadResult]:
+def run_download(*, bnnames: Optional[Sequence[str]], year: Optional[int], month_from: int,
+                 catalog_xls: Path = DEFAULT_CATALOG_XLS, data_root: Path = DEFAULT_DATA_ROOT) -> list[LatDownloadResult]:
     targets = load_targets(catalog_xls, bnnames=bnnames, year=year, month_from=month_from)
     if not targets:
         raise ValueError("没有符合条件的 LAT 下载目标")
@@ -287,16 +192,8 @@ def add_download_arguments(parser) -> None:
 
 
 def cli_main_from_args(args) -> list[LatDownloadResult]:
-    results = run_download(
-        bnnames=args.bnname,
-        year=args.year,
-        month_from=args.month_from,
-        catalog_xls=Path(args.catalog_xls),
-        data_root=Path(args.data_root),
-    )
+    results = run_download(bnnames=args.bnname, year=args.year, month_from=args.month_from, catalog_xls=Path(args.catalog_xls),
+                           data_root=Path(args.data_root))
     for result in results:
-        print(
-            f"LAT 下载完成: {result.target.bnname} -> {result.destination} "
-            f"(MET {result.tstart}-{result.tstop})"
-        )
+        print(f"LAT 下载完成: {result.target.bnname} -> {result.destination} " f"(MET {result.tstart}-{result.tstop})")
     return results

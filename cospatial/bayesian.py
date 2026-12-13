@@ -88,15 +88,9 @@ def gamma_gg_q_factor(q: np.ndarray, model: str = "G1", beta_band: float = -2.3)
     raise ValueError(f"Unknown opacity prescription model: {model}")
 
 
-def sample_peer07_from_posterior_chains(
-    z: float,
-    dl_cm: float,
-    kt_chain: np.ndarray,
-    fbb_chain: np.ndarray,
-    ftot_chain: np.ndarray,
-    y_bounds: tuple[float, float] = (2.0, 10.0),
-    seed: int = 42,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def sample_peer07_from_posterior_chains(z: float, dl_cm: float, kt_chain: np.ndarray, fbb_chain: np.ndarray,
+                                        ftot_chain: np.ndarray, y_bounds: tuple[float, float] = (2.0, 10.0),
+                                        seed: int = 42) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
     Propagate REAL correlated joint posterior SAMPLES chains (kT, F_BB, F_tot from the SAME MCMC/nested row)
     through Pe'er et al. (2007) Eq. (5)-(6), marginalizing only genuinely external radiative efficiency Y = 1/eps_gamma.
@@ -119,17 +113,8 @@ def sample_peer07_from_posterior_chains(
 
 
 def sample_peer07_synthetic_independent_demo(
-    z: float,
-    dl_cm: float,
-    kt_med: float,
-    kt_err: float,
-    fbb_med: float,
-    fbb_rel_err: float,
-    ftot_med: float,
-    ftot_rel_err: float,
-    y_bounds: tuple[float, float] = (2.0, 10.0),
-    n_draws: int = 8000,
-    seed: int = 42,
+    z: float, dl_cm: float, kt_med: float, kt_err: float, fbb_med: float, fbb_rel_err: float, ftot_med: float,
+    ftot_rel_err: float, y_bounds: tuple[float, float] = (2.0, 10.0), n_draws: int = 8000, seed: int = 42,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
     DEMO / SYNTHETIC-ERROR PLACEHOLDER ONLY (does NOT capture kT-FBB-FTot joint covariance):
@@ -154,12 +139,8 @@ def _lag_prediction_matrix(q_grid: np.ndarray, gamma_draws: np.ndarray, z: float
     return (pref / p) * (q_row ** p - 1.0)
 
 
-def infer_posterior_eta_r(
-    obs: BurstObservables,
-    model: str = "G1",
-    eta_grid: np.ndarray | None = None,
-    max_draws: int | None = None,
-) -> dict:
+def infer_posterior_eta_r(obs: BurstObservables, model: str = "G1", eta_grid: np.ndarray | None = None,
+                          max_draws: int | None = None) -> dict:
     """
     Evaluate marginal posterior P(eta_R | Data) over eta_R = log10(R_GeV / R_MeV).
     CRITICAL: Multiplies log-likelihood terms BEFORE marginalizing over shared Gamma_s draws:
@@ -262,26 +243,12 @@ def infer_posterior_eta_r(
     else:
         ident_status = "TWO_SIDED_BOUNDED"
 
-    return {
-        "eta_grid": eta_grid,
-        "log_marg_like": log_marg_like,
-        "post_pdf": post,
-        "cdf": cdf,
-        "delta_ll_range": delta_ll_range,
-        "ln_BF_H1_vs_H0": ln_bf_10,
-        "identifiability": ident_status,
-        "q_lr_2sig_min": q_lr_min,
-        "q_lr_2sig_max": q_lr_max if not right_tail_flat else np.inf,
-        "eta_med": float(q_pcts[2]),
-        "eta_lo68": float(q_pcts[1]),
-        "eta_hi68": float(q_pcts[3]),
-        "q_med": float(10.0 ** q_pcts[2]),
-        "q_lo68": float(10.0 ** q_pcts[1]),
-        "q_hi68": float(10.0 ** q_pcts[3]),
-        "P_q_gt_2": p_gt_2,
-        "P_q_gt_5": p_gt_5,
-        "P_q_gt_10": p_gt_10,
-    }
+    return {"eta_grid": eta_grid, "log_marg_like": log_marg_like, "post_pdf": post, "cdf": cdf,
+            "delta_ll_range": delta_ll_range, "ln_BF_H1_vs_H0": ln_bf_10, "identifiability": ident_status,
+            "q_lr_2sig_min": q_lr_min, "q_lr_2sig_max": q_lr_max if not right_tail_flat else np.inf,
+            "eta_med": float(q_pcts[2]), "eta_lo68": float(q_pcts[1]), "eta_hi68": float(q_pcts[3]),
+            "q_med": float(10.0 ** q_pcts[2]), "q_lo68": float(10.0 ** q_pcts[1]), "q_hi68": float(10.0 ** q_pcts[3]),
+            "P_q_gt_2": p_gt_2, "P_q_gt_5": p_gt_5, "P_q_gt_10": p_gt_10}
 
 
 def run_self_verification_tests():
@@ -293,12 +260,9 @@ def run_self_verification_tests():
     # 2. Case I recovery test
     g_true = 200.0
     g1_val = g_true / float(gamma_gg_q_factor(np.array([5.0]), "G1")[0])
-    synth = BurstObservables(
-        name="Synthetic_Cutoff_q5", mode="case_I_cutoff", z=1.5,
-        gamma_gg_1_med=g1_val, sigma_ln_gamma_gg1=0.05,
-        gamma_ind_samples=np.random.default_rng(7).normal(g_true, 5.0, 2000),
-        sigma_ln_sys=0.05,
-    )
+    synth = BurstObservables(name="Synthetic_Cutoff_q5", mode="case_I_cutoff", z=1.5,
+                             gamma_gg_1_med=g1_val, sigma_ln_gamma_gg1=0.05,
+                             gamma_ind_samples=np.random.default_rng(7).normal(g_true, 5.0, 2000), sigma_ln_sys=0.05)
     res = infer_posterior_eta_r(synth, model="G1", eta_grid=np.linspace(0.0, 2.5, 600))
     assert abs(res["q_med"] - 5.0) < 0.25, f"Expected q~5.0 recovery, got {res['q_med']:.3f}"
 
@@ -307,10 +271,8 @@ def run_self_verification_tests():
     q_false = 0.5 * (np.sqrt(1.0 + 8.0 * (800.0 / 200.0) ** 2) - 1.0)
     lag = 2.0 * 1e14 * (q_false - 1.0) / (2.0 * C * (800.0 ** 2))
     obs_bi = BurstObservables(
-        name="SharedGamma_Bimodal_R1", mode="case_I_cutoff", z=1.0,
-        gamma_gg_1_med=800.0, sigma_ln_gamma_gg1=0.03,
-        gamma_ind_samples=gamma_bi, dt_lag_s=lag, sigma_lag_s=0.002,
-        r_mev_cm=1e14, mu_accel=0.0, sigma_ln_sys=0.03,
+        name="SharedGamma_Bimodal_R1", mode="case_I_cutoff", z=1.0, gamma_gg_1_med=800.0, sigma_ln_gamma_gg1=0.03,
+        gamma_ind_samples=gamma_bi, dt_lag_s=lag, sigma_lag_s=0.002, r_mev_cm=1e14, mu_accel=0.0, sigma_ln_sys=0.03,
     )
     res_bi = infer_posterior_eta_r(obs_bi, model="G1", eta_grid=np.linspace(0.0, 2.5, 600))
     assert abs(res_bi["q_med"] - 1.103) < 0.03, f"R1 shared-Gamma fix failed! Expected q~1.103, got {res_bi['q_med']:.3f}"
@@ -326,41 +288,30 @@ def run_benchmarks_and_plot(out_dir: Path | str | None = None):
 
     # Synthetic independent error placeholder for GRB 090510 summary parameters (real FITS SAMPLES offline)
     gph_090510, _, _ = sample_peer07_synthetic_independent_demo(
-        z=0.903, dl_cm=1.8483706950691354e28,
-        kt_med=773.49, kt_err=57.67,
-        fbb_med=1.71705e-5, fbb_rel_err=0.08,
-        ftot_med=3.84357e-5, ftot_rel_err=0.05,
-        y_bounds=(2.0, 10.0), n_draws=4000, seed=42,
+        z=0.903, dl_cm=1.8483706950691354e28, kt_med=773.49, kt_err=57.67, fbb_med=1.71705e-5, fbb_rel_err=0.08,
+        ftot_med=3.84357e-5, ftot_rel_err=0.05, y_bounds=(2.0, 10.0), n_draws=4000, seed=42,
     )
     # Benchmark A1: imported jet_calc_v8 baseline dt_v=10 ms
     obs_090510_10ms = BurstObservables(
-        name="GRB 090510 (mock-err demo; imported Gamma_gg1=500.5 @ 10ms)",
-        mode="case_II_unbroken_surrogate", z=0.903,
-        gamma_gg_1_med=500.46, sigma_ln_gamma_gg1=0.10,
-        gamma_ind_samples=gph_090510, beta_band=-2.2,
+        name="GRB 090510 (mock-err demo; imported Gamma_gg1=500.5 @ 10ms)", mode="case_II_unbroken_surrogate", z=0.903,
+        gamma_gg_1_med=500.46, sigma_ln_gamma_gg1=0.10, gamma_ind_samples=gph_090510, beta_band=-2.2,
     )
     # Benchmark A2: corrected Lithwick-Sari dt_v^{-1/6.4} scaling to dt_v=1 ms -> 717.17 (NOT 889.96!)
-    obs_090510_1ms = BurstObservables(
-        name="GRB 090510 (conditional dt^-1/6.4 scale to 1ms => Gamma_gg1=717.2)",
-        mode="case_II_unbroken_surrogate", z=0.903,
-        gamma_gg_1_med=theory01.scale_gamma_gg_by_dt(500.46378, 0.010, 0.001, beta_band=-2.2),
-        sigma_ln_gamma_gg1=0.10, gamma_ind_samples=gph_090510, beta_band=-2.2,
-    )
+    obs_090510_1ms = BurstObservables(name="GRB 090510 (conditional dt^-1/6.4 scale to 1ms => Gamma_gg1=717.2)",
+                                      mode="case_II_unbroken_surrogate", z=0.903,
+                                      gamma_gg_1_med=theory01.scale_gamma_gg_by_dt(500.46378, 0.010, 0.001, beta_band=-2.2),
+                                      sigma_ln_gamma_gg1=0.10, gamma_ind_samples=gph_090510, beta_band=-2.2)
     # Benchmark A3: High-compactness synthetic demo (plus prior sensitivity eta_max = 1.0, 2.5, 4.0)
     obs_case2_forced = BurstObservables(
-        name="Synthetic Unbroken Demo (Gamma_gg1=2500, Gamma_ind~600)",
-        mode="case_II_unbroken_surrogate", z=2.0,
+        name="Synthetic Unbroken Demo (Gamma_gg1=2500, Gamma_ind~600)", mode="case_II_unbroken_surrogate", z=2.0,
         gamma_gg_1_med=2500.0, sigma_ln_gamma_gg1=0.10,
-        gamma_ind_samples=np.random.default_rng(19).lognormal(np.log(600.0), 0.12, 3000),
-        beta_band=-2.3,
+        gamma_ind_samples=np.random.default_rng(19).lognormal(np.log(600.0), 0.12, 3000), beta_band=-2.3,
     )
     # Benchmark B: Synthetic Case I cutoff demo inspired by Yassine+2017 scales
     obs_case1_cutoff = BurstObservables(
-        name="Synthetic Case I Cutoff Demo (Gamma_gg1=700, Gamma_ind=230+/-30)",
-        mode="case_I_cutoff", z=2.106,
+        name="Synthetic Case I Cutoff Demo (Gamma_gg1=700, Gamma_ind=230+/-30)", mode="case_I_cutoff", z=2.106,
         gamma_gg_1_med=700.0, sigma_ln_gamma_gg1=0.12,
-        gamma_ind_samples=np.clip(np.random.default_rng(29).normal(230.0, 30.0, 3000), 80.0, None),
-        beta_band=-2.4,
+        gamma_ind_samples=np.clip(np.random.default_rng(29).normal(230.0, 30.0, 3000), 80.0, None), beta_band=-2.4,
     )
 
     benchmarks = [obs_090510_10ms, obs_090510_1ms, obs_case2_forced, obs_case1_cutoff]
@@ -371,35 +322,24 @@ def run_benchmarks_and_plot(out_dir: Path | str | None = None):
             res = infer_posterior_eta_r(b, model=mod, eta_grid=np.linspace(0.0, 2.5, 500))
             post_store[(b.name, mod)] = res
             is_unconstrained = res["identifiability"] == "UNCONSTRAINED_FLAT_PRIOR"
-            rows.append({
-                "benchmark": b.name,
-                "mode": b.mode,
-                "prescription": mod,
-                "identifiability": res["identifiability"],
-                "prior_dominated": is_unconstrained,
-                "Delta_lnL_range": round(res["delta_ll_range"], 4),
-                "ln_BF_H1_vs_H0": round(res["ln_BF_H1_vs_H0"], 3),
-                "q_LR_2sig_min": round(res["q_lr_2sig_min"], 3),
-                "q_LR_2sig_max": round(res["q_lr_2sig_max"], 3) if np.isfinite(res["q_lr_2sig_max"]) else "inf",
-                "Gamma_gg1_med": round(b.gamma_gg_1_med, 2),
-                "Gamma_ind_med": round(float(np.median(b.gamma_ind_samples)), 1),
-                "q_med_prior_dep": round(res["q_med"], 3),
-                "q_lo68_prior_dep": round(res["q_lo68"], 3),
-                "q_hi68_prior_dep": round(res["q_hi68"], 3),
-                "P_q_gt_2_prior_dep": round(res["P_q_gt_2"], 4),
-                "P_q_gt_5_prior_dep": round(res["P_q_gt_5"], 4),
-            })
+            rows.append({"benchmark": b.name, "mode": b.mode, "prescription": mod, "identifiability": res["identifiability"],
+                        "prior_dominated": is_unconstrained, "Delta_lnL_range": round(res["delta_ll_range"], 4),
+                        "ln_BF_H1_vs_H0": round(res["ln_BF_H1_vs_H0"], 3), "q_LR_2sig_min": round(res["q_lr_2sig_min"], 3),
+                        "q_LR_2sig_max": round(res["q_lr_2sig_max"], 3) if np.isfinite(res["q_lr_2sig_max"]) else "inf",
+                        "Gamma_gg1_med": round(b.gamma_gg_1_med, 2),
+                        "Gamma_ind_med": round(float(np.median(b.gamma_ind_samples)), 1),
+                        "q_med_prior_dep": round(res["q_med"], 3), "q_lo68_prior_dep": round(res["q_lo68"], 3),
+                        "q_hi68_prior_dep": round(res["q_hi68"], 3), "P_q_gt_2_prior_dep": round(res["P_q_gt_2"], 4),
+                        "P_q_gt_5_prior_dep": round(res["P_q_gt_5"], 4)})
 
     # Explicit Prior-Bound Sensitivity Table (R7 check on High-Compactness Demo)
     print("\n[TABLE 4B] Prior Upper-Bound Sensitivity on Synthetic Unbroken Demo (G1):")
     sens_rows = []
     for upper in [1.0, 1.5, 2.0, 2.5, 3.0, 4.0]:
         r_s = infer_posterior_eta_r(obs_case2_forced, model="G1", eta_grid=np.linspace(0.0, upper, 800))
-        sens_rows.append({
-            "eta_max_prior": upper, "q16": round(r_s["q_lo68"], 3), "q50": round(r_s["q_med"], 3),
-            "q84": round(r_s["q_hi68"], 3), "P_q_gt_5": round(r_s["P_q_gt_5"], 4),
-            "q_LR_2sig_min_prior_indep": round(r_s["q_lr_2sig_min"], 3),
-        })
+        sens_rows.append({"eta_max_prior": upper, "q16": round(r_s["q_lo68"], 3), "q50": round(r_s["q_med"], 3),
+                         "q84": round(r_s["q_hi68"], 3), "P_q_gt_5": round(r_s["P_q_gt_5"], 4),
+                         "q_LR_2sig_min_prior_indep": round(r_s["q_lr_2sig_min"], 3)})
     print(pd.DataFrame(sens_rows).to_string(index=False))
 
     df = pd.DataFrame(rows)

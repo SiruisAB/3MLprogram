@@ -13,15 +13,8 @@ from astropy import units as u
 from astropy.io import fits as pyfits
 
 from .logging_utils import log
-from .publication_style import (
-    save_publication_figure,
-    style_corner_figure,
-    style_diagnostic_figure,
-)
-from .reproducibility_export import (
-    export_counts_figure_data,
-    export_spectral_reproducibility_bundle,
-)
+from .publication_style import (save_publication_figure, style_corner_figure, style_diagnostic_figure)
+from .reproducibility_export import (export_counts_figure_data, export_spectral_reproducibility_bundle)
 
 logg = logging.getLogger("threeML")
 
@@ -37,12 +30,7 @@ def _rate_for_target_plot_bins(plugin, target_bins: int = 5) -> float:
     return float(np.nextafter(total_rate / max(1, int(target_bins)), 0.0))
 
 
-def _counts_plot_min_rates(
-    analysis,
-    lat_plugin,
-    bnname: str,
-    lat_target_bins: int = 5,
-) -> list[float]:
+def _counts_plot_min_rates(analysis, lat_plugin, bnname: str, lat_target_bins: int = 5) -> list[float]:
     gbm_min_rate = 1.0
     if bnname == "bn231222310":
         gbm_min_rate = 0.01 if lat_plugin is not None else 2.0
@@ -165,15 +153,11 @@ def _run_bayesian_analysis_for_model(
         # 然后让 3ML 后处理在同名目录下找到它。故 chain_name 仍传短前缀。
         _mn_prefix = os.path.join(result_dir, _mn_dir, "mn-")
         os.makedirs(os.path.dirname(_mn_prefix), exist_ok=True)
-        bs.sampler.setup(
-            n_live_points=int(os.environ.get("GRB_MN_NLIVE", "1400")),
-            chain_name=_mn_prefix,
-            resume=False, auto_clean=True,
-            importance_nested_sampling=False,
-            multimodal=True, const_efficiency_mode=False,
-            evidence_tolerance=float(os.environ.get("GRB_MN_EVTOL", "0.5")),
-            max_modes=int(os.environ.get("GRB_MN_MAXMODES", "8")),
-        )
+        bs.sampler.setup(n_live_points=int(os.environ.get("GRB_MN_NLIVE", "1400")), chain_name=_mn_prefix,
+                         resume=False, auto_clean=True, importance_nested_sampling=False,
+                         multimodal=True, const_efficiency_mode=False,
+                         evidence_tolerance=float(os.environ.get("GRB_MN_EVTOL", "0.5")),
+                         max_modes=int(os.environ.get("GRB_MN_MAXMODES", "8")))
         # C 库截断名 -> 全名: analyzer 在 sample() 内部就会读链文件,
         # 必须在 run 前就位 —— patch Analyzer.__init__ 在构造时做复制。
         import shutil as _sh
@@ -215,8 +199,7 @@ def _run_bayesian_analysis_for_model(
         _n_iter = int(os.environ.get("GRB_EMCEE_ITER", "20000"))
         _n_walkers = int(os.environ.get("GRB_EMCEE_WALKERS", "64"))
         _n_burn = int(os.environ.get("GRB_EMCEE_BURN", "5000"))
-        bs.sampler.setup(n_iterations=_n_iter, n_burn_in=_n_burn,
-                         n_walkers=_n_walkers)
+        bs.sampler.setup(n_iterations=_n_iter, n_burn_in=_n_burn, n_walkers=_n_walkers)
         bs.sample(quiet=True)
         if sampling_done_callback is not None:
             sampling_done_callback()
@@ -238,12 +221,7 @@ def _run_bayesian_analysis_for_model(
         _dynesty_bootstrap = int(os.environ.get("GRB_DYNESTY_BOOTSTRAP", "0"))
         _dynesty_enlarge = float(os.environ.get("GRB_DYNESTY_ENLARGE", "1.0"))
         _dynesty_bound = os.environ.get("GRB_DYNESTY_BOUND", "multi")
-        _dynesty_setup = {
-            "nlive": _n_live_points,
-            "bound": _dynesty_bound,
-            "sample": "auto",
-            "bootstrap": _dynesty_bootstrap,
-        }
+        _dynesty_setup = {"nlive": _n_live_points, "bound": _dynesty_bound, "sample": "auto", "bootstrap": _dynesty_bootstrap}
         if _dynesty_bootstrap == 0:
             _dynesty_setup["enlarge"] = _dynesty_enlarge
         try:
@@ -251,23 +229,15 @@ def _run_bayesian_analysis_for_model(
             bs.sample(quiet=_dynesty_quiet, dlogz=_dlogz)
         except TypeError:
             # ? API ?? (threeML 2.4.x + dynesty 2.x)
-            bs.sampler.setup(
-                n_live_points=_n_live_points,
-                bound=_dynesty_bound,
-                sample="auto",
-                dlogz=_dlogz,
-                bootstrap=_dynesty_bootstrap,
-                enlarge=_dynesty_enlarge if _dynesty_bootstrap == 0 else None,
-            )
+            bs.sampler.setup(n_live_points=_n_live_points, bound=_dynesty_bound, sample="auto", dlogz=_dlogz,
+                             bootstrap=_dynesty_bootstrap, enlarge=_dynesty_enlarge if _dynesty_bootstrap == 0 else None)
             bs.sample(quiet=_dynesty_quiet)
         bs.restore_median_fit()
         if sampling_done_callback is not None:
             sampling_done_callback()
         _lnz_out = None
 
-    log_marginal_likelihood = (_lnz_out
-                              if _sampler_name == "emcee"
-                              else bs.sampler.log_marginal_likelihood)
+    log_marginal_likelihood = (_lnz_out if _sampler_name == "emcee" else bs.sampler.log_marginal_likelihood)
     suffix = "gbm_lat" if "lat" in analysis_mode.lower() else "gbm"
     # 绘图能量上限按"请求模式"统一：降级为 GBM-only 的 bin 图也画到 1e8 keV；
     # 文件名 suffix 与拟合先验仍按实际拟合（fit_mode）如实走。
@@ -290,27 +260,15 @@ def _run_bayesian_analysis_for_model(
 
     reproducibility_dir: Optional[str] = None
     try:
-        reproducibility_dir = str(
-            export_spectral_reproducibility_bundle(
-                bs,
-                result_dir=result_dir,
-                grb_name=grb_name,
-                bnname=bnname,
-                model_name=model_str,
-                bin_start=bin_start,
-                bin_end=bin_end,
-                analysis_mode=analysis_mode,
-                detector_names=dets,
-            )
-        )
+        reproducibility_dir = str(export_spectral_reproducibility_bundle(bs, result_dir=result_dir, grb_name=grb_name,
+                                  bnname=bnname, model_name=model_str, bin_start=bin_start, bin_end=bin_end,
+                                  analysis_mode=analysis_mode, detector_names=dets))
     except Exception as exc:  # noqa: BLE001
         logg.error("警告: 保存可复现光谱结果失败: %s", exc)
 
     try:
         lat_target_bins = int((plot_style or {}).get("lat_plot_bins", 5))
-        min_rate = _counts_plot_min_rates(
-            bs, lat_plugin, bnname, lat_target_bins=lat_target_bins
-        )
+        min_rate = _counts_plot_min_rates(bs, lat_plugin, bnname, lat_target_bins=lat_target_bins)
         logg.info("Counts plot min_rate by dataset: %s", min_rate)
         spec_fig = display_spectrum_model_counts(bs, min_rate=min_rate)
         spec_fig_path = os.path.join(result_dir, f"bs_{bnname}_{model_str}_counts_{suffix}_spectrum_{bin_start}-{bin_end}.png")
@@ -324,13 +282,8 @@ def _run_bayesian_analysis_for_model(
 
     try:
         sed_ene_max = 100 * u.GeV if "lat" in plot_mode.lower() else 100 * u.MeV
-        fig_sed = plot_spectra(
-            bs.results,
-            ene_min=1 * u.keV,
-            ene_max=sed_ene_max,
-            flux_unit="erg/(cm2 s )",
-            use_components=True,
-        )
+        fig_sed = plot_spectra(bs.results, ene_min=1 * u.keV, ene_max=sed_ene_max, flux_unit="erg/(cm2 s )",
+                               use_components=True)
         ax = fig_sed.get_axes()[0]
         ax.set_ylim(1e-10, 1e-5)
         sed_path = os.path.join(result_dir, f"bs_{bnname}_{model_str}_{suffix}_spectrum_{bin_start}-{bin_end}_total.png")
@@ -344,21 +297,10 @@ def _run_bayesian_analysis_for_model(
     # 只新增，不改动/覆盖上面既有的既有谱图与文件。
     try:
         from .nufnu_model_resid import plot_model_nufnu_with_residuals
-        plot_model_nufnu_with_residuals(
-            bs=bs,
-            spectral_model=spectral_model,
-            plugins=plugins,
-            lat_plugin=lat_plugin,
-            model_str=model_str,
-            bnname=bnname,
-            result_dir=result_dir,
-            bin_start=bin_start,
-            bin_end=bin_end,
-            analysis_mode=analysis_mode,
-            detector_names=dets,
-            reproducibility_dir=reproducibility_dir,
-            plot_style=plot_style,
-        )
+        plot_model_nufnu_with_residuals(bs=bs, spectral_model=spectral_model, plugins=plugins, lat_plugin=lat_plugin,
+                                        model_str=model_str, bnname=bnname, result_dir=result_dir, bin_start=bin_start,
+                                        bin_end=bin_end, analysis_mode=analysis_mode, detector_names=dets,
+                                        reproducibility_dir=reproducibility_dir, plot_style=plot_style)
     except Exception as exc:  # noqa: BLE001
         logg.error("警告: 绘制 nF 模型+残差图失败: %s", exc)
 
@@ -369,21 +311,10 @@ def _run_bayesian_analysis_for_model(
         else parameter_values
     )
     try:
-        discrete_spectr(
-            fluence_plugins=plugins,
-            lat=lat_plugin,
-            model_str=model_str,
-            parameter_values=spectral_parameter_values,
-            bs=bs,
-            result_dir=result_dir,
-            bnname=bnname,
-            gbm_detectors=dets,
-            bin_start=bin_start,
-            bin_end=bin_end,
-            analysis_mode=plot_mode,
-            output_dir=fluxdata_dir,
-            plot_style=plot_style,
-        )
+        discrete_spectr(fluence_plugins=plugins, lat=lat_plugin, model_str=model_str,
+                        parameter_values=spectral_parameter_values, bs=bs, result_dir=result_dir, bnname=bnname,
+                        gbm_detectors=dets, bin_start=bin_start, bin_end=bin_end, analysis_mode=plot_mode,
+                        output_dir=fluxdata_dir, plot_style=plot_style)
     except Exception as exc:  # noqa: BLE001
         logg.error("警告: 绘制分离谱失败: %s", exc)
 
@@ -592,9 +523,7 @@ def _run_bayesian_analysis_for_model(
             if bb_k is not None and bb_kT is not None:
                 f_bb = _compute_bb_energy_flux_erg_cm2_s(bb_k, bb_kT, emin_keV, emax_keV)
 
-    boundary_warnings = _collect_boundary_warnings(
-        getattr(bs.results, "optimized_model", model), param_dict
-    )
+    boundary_warnings = _collect_boundary_warnings(getattr(bs.results, "optimized_model", model), param_dict)
     if boundary_warnings:
         bw_text = '; '.join(boundary_warnings)
         log(f"边界告警: {bnname} {model_str} [{bin_start:g}-{bin_end:g}] {bw_text}")

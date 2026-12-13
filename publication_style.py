@@ -24,34 +24,15 @@ TARGET_AXIS_LABEL_PT = 8.5
 TARGET_TICK_LABEL_PT = 8.0
 TARGET_LEGEND_PT = 8.0
 
-DEFAULT_PLOT_STYLE = {
-    "spectrum_width_in": 12.0,
-    "spectrum_height_in": 8.0,
-    "diagnostic_width_in": DIAGNOSTIC_PANEL_FIGSIZE[0],
-    "diagnostic_height_in": DIAGNOSTIC_PANEL_FIGSIZE[1],
-    "corner_width_in": CORNER_PANEL_FIGSIZE[0],
-    "corner_height_in": CORNER_PANEL_FIGSIZE[1],
-    "axis_label_pt": TARGET_AXIS_LABEL_PT,
-    "tick_label_pt": TARGET_TICK_LABEL_PT,
-    "legend_pt": TARGET_LEGEND_PT,
-    "legend_position": "top",
-    "diagnostic_legend_position": "top",
-    "spectrum_legend_position": "upper left",
-    "spectrum_legend_frame": True,
-    "spectrum_font_mode": "reference",
-    "diagnostic_legend_columns": 4,
-    "spectrum_legend_columns": 2,
-    "lat_plot_bins": 5,
-    "show_lat_upper_limits": True,
-}
+DEFAULT_PLOT_STYLE = {"spectrum_width_in": 12.0, "spectrum_height_in": 8.0, "diagnostic_width_in": DIAGNOSTIC_PANEL_FIGSIZE[0],
+                      "diagnostic_height_in": DIAGNOSTIC_PANEL_FIGSIZE[1], "corner_width_in": CORNER_PANEL_FIGSIZE[0],
+                      "corner_height_in": CORNER_PANEL_FIGSIZE[1], "axis_label_pt": TARGET_AXIS_LABEL_PT,
+                      "tick_label_pt": TARGET_TICK_LABEL_PT, "legend_pt": TARGET_LEGEND_PT, "legend_position": "top",
+                      "diagnostic_legend_position": "top", "spectrum_legend_position": "upper left",
+                      "spectrum_legend_frame": True, "spectrum_font_mode": "reference", "diagnostic_legend_columns": 4,
+                      "spectrum_legend_columns": 2, "lat_plot_bins": 5, "show_lat_upper_limits": True}
 
-LEGEND_POSITIONS = {
-    "top",
-    "upper right",
-    "upper left",
-    "lower right",
-    "lower left",
-}
+LEGEND_POSITIONS = {"top", "upper right", "upper left", "lower right", "lower left"}
 
 
 def normalize_plot_style(style: Optional[Mapping] = None) -> dict:
@@ -65,38 +46,20 @@ def normalize_plot_style(style: Optional[Mapping] = None) -> dict:
             provided.setdefault("diagnostic_legend_columns", provided["legend_columns"])
             provided.setdefault("spectrum_legend_columns", provided["legend_columns"])
         normalized.update(provided)
-    for key in (
-        "spectrum_width_in",
-        "spectrum_height_in",
-        "diagnostic_width_in",
-        "diagnostic_height_in",
-        "corner_width_in",
-        "corner_height_in",
-        "axis_label_pt",
-        "tick_label_pt",
-        "legend_pt",
-    ):
+    for key in ("spectrum_width_in", "spectrum_height_in", "diagnostic_width_in", "diagnostic_height_in", "corner_width_in",
+                "corner_height_in", "axis_label_pt", "tick_label_pt", "legend_pt"):
         normalized[key] = max(1.0, float(normalized[key]))
-    normalized["diagnostic_legend_columns"] = max(
-        1, int(normalized["diagnostic_legend_columns"])
-    )
-    normalized["spectrum_legend_columns"] = max(
-        1, int(normalized["spectrum_legend_columns"])
-    )
+    normalized["diagnostic_legend_columns"] = max(1, int(normalized["diagnostic_legend_columns"]))
+    normalized["spectrum_legend_columns"] = max(1, int(normalized["spectrum_legend_columns"]))
     normalized["lat_plot_bins"] = max(2, int(normalized["lat_plot_bins"]))
     normalized["show_lat_upper_limits"] = bool(normalized.get("show_lat_upper_limits", True))
-    for key, fallback in (
-        ("legend_position", "top"),
-        ("diagnostic_legend_position", "top"),
-        ("spectrum_legend_position", "upper left"),
-    ):
+    for key, fallback in (("legend_position", "top"), ("diagnostic_legend_position", "top"),
+                          ("spectrum_legend_position", "upper left")):
         position = str(normalized[key]).strip().lower()
         normalized[key] = position if position in LEGEND_POSITIONS else fallback
     normalized["spectrum_legend_frame"] = bool(normalized["spectrum_legend_frame"])
     font_mode = str(normalized["spectrum_font_mode"]).strip().lower()
-    normalized["spectrum_font_mode"] = (
-        font_mode if font_mode in {"reference", "manuscript"} else "reference"
-    )
+    normalized["spectrum_font_mode"] = (font_mode if font_mode in {"reference", "manuscript"} else "reference")
     return normalized
 
 
@@ -136,70 +99,28 @@ RASTER_DPI = 300
 
 def configure_publication_matplotlib() -> None:
     """Install the project-wide typography and export defaults."""
-    mpl.rcParams.update(
-        {
-            "font.family": "sans-serif",
-            "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans"],
-            "font.size": FONT_SIZE,
-            "mathtext.fontset": "dejavusans",
-            "axes.labelsize": AXIS_LABEL_SIZE,
-            "axes.titlesize": TITLE_SIZE,
-            "axes.linewidth": AXES_LINEWIDTH,
-            "lines.linewidth": 1.0,
-            "xtick.labelsize": TICK_LABEL_SIZE,
-            "ytick.labelsize": TICK_LABEL_SIZE,
-            "xtick.major.size": MAJOR_TICK_LENGTH,
-            "ytick.major.size": MAJOR_TICK_LENGTH,
-            "xtick.major.width": MAJOR_TICK_WIDTH,
-            "ytick.major.width": MAJOR_TICK_WIDTH,
-            "xtick.minor.size": MINOR_TICK_LENGTH,
-            "ytick.minor.size": MINOR_TICK_LENGTH,
-            "xtick.minor.width": MINOR_TICK_WIDTH,
-            "ytick.minor.width": MINOR_TICK_WIDTH,
-            "legend.fontsize": LEGEND_SIZE,
-            "legend.frameon": False,
-            "figure.dpi": 150,
-            "savefig.dpi": RASTER_DPI,
-            "savefig.facecolor": "white",
-            "pdf.fonttype": 42,
-            "ps.fonttype": 42,
-            "svg.fonttype": "none",
-        }
-    )
+    mpl.rcParams.update({"font.family": "sans-serif", "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans"],
+                        "font.size": FONT_SIZE, "mathtext.fontset": "dejavusans", "axes.labelsize": AXIS_LABEL_SIZE,
+                        "axes.titlesize": TITLE_SIZE, "axes.linewidth": AXES_LINEWIDTH, "lines.linewidth": 1.0,
+                        "xtick.labelsize": TICK_LABEL_SIZE, "ytick.labelsize": TICK_LABEL_SIZE,
+                        "xtick.major.size": MAJOR_TICK_LENGTH, "ytick.major.size": MAJOR_TICK_LENGTH,
+                        "xtick.major.width": MAJOR_TICK_WIDTH, "ytick.major.width": MAJOR_TICK_WIDTH,
+                        "xtick.minor.size": MINOR_TICK_LENGTH, "ytick.minor.size": MINOR_TICK_LENGTH,
+                        "xtick.minor.width": MINOR_TICK_WIDTH, "ytick.minor.width": MINOR_TICK_WIDTH,
+                        "legend.fontsize": LEGEND_SIZE, "legend.frameon": False, "figure.dpi": 150, "savefig.dpi": RASTER_DPI,
+                        "savefig.facecolor": "white", "pdf.fonttype": 42, "ps.fonttype": 42, "svg.fonttype": "none"})
 
 
-def style_publication_axes(
-    ax,
-    *,
-    label_size: float = AXIS_LABEL_SIZE,
-    tick_size: float = TICK_LABEL_SIZE,
-    minor_tick_size: float = MINOR_TICK_LABEL_SIZE,
-    show_all_spines: bool = False,
-) -> None:
+def style_publication_axes(ax, *, label_size: float = AXIS_LABEL_SIZE, tick_size: float = TICK_LABEL_SIZE,
+                           minor_tick_size: float = MINOR_TICK_LABEL_SIZE, show_all_spines: bool = False) -> None:
     """Apply consistent labels, ticks, and spine weights to one axes."""
     ax.xaxis.label.set_size(label_size)
     ax.yaxis.label.set_size(label_size)
     ax.title.set_fontsize(TITLE_SIZE)
-    ax.tick_params(
-        axis="both",
-        which="major",
-        direction="in",
-        top=False,
-        right=False,
-        length=MAJOR_TICK_LENGTH,
-        width=MAJOR_TICK_WIDTH,
-        labelsize=tick_size,
-    )
-    ax.tick_params(
-        axis="both",
-        which="minor",
-        direction="in",
-        top=False,
-        right=False,
-        length=MINOR_TICK_LENGTH,
-        width=MINOR_TICK_WIDTH,
-        labelsize=minor_tick_size,
-    )
+    ax.tick_params(axis="both", which="major", direction="in", top=False, right=False, length=MAJOR_TICK_LENGTH,
+                   width=MAJOR_TICK_WIDTH, labelsize=tick_size)
+    ax.tick_params(axis="both", which="minor", direction="in", top=False, right=False, length=MINOR_TICK_LENGTH,
+                   width=MINOR_TICK_WIDTH, labelsize=minor_tick_size)
     for name, spine in ax.spines.items():
         spine.set_linewidth(AXES_LINEWIDTH)
         spine.set_visible(show_all_spines or name in {"left", "bottom"})
@@ -247,31 +168,16 @@ def _combined_fit_data_legend(ax):
 def style_diagnostic_figure(fig, plot_style: Optional[Mapping] = None) -> None:
     """Normalize figures returned by threeML count/SED plotting helpers."""
     config = normalize_plot_style(plot_style)
-    figure_size = (
-        config["diagnostic_width_in"],
-        config["diagnostic_height_in"],
-    )
-    label_size = source_font_size(
-        config["axis_label_pt"], figure_size[0], MANUSCRIPT_DIAGNOSTIC_WIDTH_IN
-    )
-    tick_size = source_font_size(
-        config["tick_label_pt"], figure_size[0], MANUSCRIPT_DIAGNOSTIC_WIDTH_IN
-    )
-    legend_size = source_font_size(
-        config["legend_pt"], figure_size[0], MANUSCRIPT_DIAGNOSTIC_WIDTH_IN
-    )
+    figure_size = (config["diagnostic_width_in"], config["diagnostic_height_in"])
+    label_size = source_font_size(config["axis_label_pt"], figure_size[0], MANUSCRIPT_DIAGNOSTIC_WIDTH_IN)
+    tick_size = source_font_size(config["tick_label_pt"], figure_size[0], MANUSCRIPT_DIAGNOSTIC_WIDTH_IN)
+    legend_size = source_font_size(config["legend_pt"], figure_size[0], MANUSCRIPT_DIAGNOSTIC_WIDTH_IN)
     fig.set_size_inches(*figure_size, forward=True)
     for ax in fig.axes:
         xlabel = ax.get_xlabel()
         if "\n" in xlabel:
             ax.xaxis.label.set_text(xlabel.replace("\n", " "))
-        style_publication_axes(
-            ax,
-            label_size=label_size,
-            tick_size=tick_size,
-            minor_tick_size=tick_size,
-            show_all_spines=True,
-        )
+        style_publication_axes(ax, label_size=label_size, tick_size=tick_size, minor_tick_size=tick_size, show_all_spines=True)
         _style_legend(ax, legend_size)
     external_legend = False
     for ax in fig.axes:
@@ -279,49 +185,21 @@ def style_diagnostic_figure(fig, plot_style: Optional[Mapping] = None) -> None:
         if legend is not None:
             handles, labels = _combined_fit_data_legend(ax)
             legend.remove()
-            legend_kwargs = {
-                "handler_map": {tuple: HandlerTuple(ndivide=None)},
-                "ncol": min(config["diagnostic_legend_columns"], len(labels)),
-                "fontsize": legend_size,
-                "frameon": False,
-                "columnspacing": 1.0,
-                "handlelength": 2.2,
-                "handletextpad": 0.5,
-            }
+            legend_kwargs = {"handler_map": {tuple: HandlerTuple(ndivide=None)},
+                             "ncol": min(config["diagnostic_legend_columns"], len(labels)), "fontsize": legend_size,
+                             "frameon": False, "columnspacing": 1.0, "handlelength": 2.2, "handletextpad": 0.5}
             if config["diagnostic_legend_position"] == "top":
-                fig.legend(
-                    handles,
-                    labels,
-                    loc="upper center",
-                    bbox_to_anchor=(0.575, 0.985),
-                    **legend_kwargs,
-                )
+                fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.575, 0.985), **legend_kwargs)
                 external_legend = True
             else:
-                ax.legend(
-                    handles,
-                    labels,
-                    loc=config["diagnostic_legend_position"],
-                    **legend_kwargs,
-                )
-    fig.subplots_adjust(
-        left=0.17,
-        right=0.98,
-        bottom=0.21,
-        top=0.81 if external_legend else 0.97,
-        hspace=0.10,
-    )
+                ax.legend(handles, labels, loc=config["diagnostic_legend_position"], **legend_kwargs)
+    fig.subplots_adjust(left=0.17, right=0.98, bottom=0.21, top=0.81 if external_legend else 0.97, hspace=0.10)
 
 
 def style_lightcurve_axes(ax, *, show_all_spines: bool = True) -> None:
     """Apply source sizes that become 8--9 pt after manuscript scaling."""
-    style_publication_axes(
-        ax,
-        label_size=LIGHTCURVE_AXIS_LABEL_SIZE,
-        tick_size=LIGHTCURVE_TICK_LABEL_SIZE,
-        minor_tick_size=LIGHTCURVE_TICK_LABEL_SIZE,
-        show_all_spines=show_all_spines,
-    )
+    style_publication_axes(ax, label_size=LIGHTCURVE_AXIS_LABEL_SIZE, tick_size=LIGHTCURVE_TICK_LABEL_SIZE,
+                           minor_tick_size=LIGHTCURVE_TICK_LABEL_SIZE, show_all_spines=show_all_spines)
     _style_legend(ax, LIGHTCURVE_LEGEND_SIZE)
 
 
@@ -329,31 +207,14 @@ def style_corner_figure(fig, plot_style: Optional[Mapping] = None) -> None:
     """Normalize a posterior matrix for a half-page-width appendix panel."""
     config = normalize_plot_style(plot_style)
     figure_size = (config["corner_width_in"], config["corner_height_in"])
-    label_size = source_font_size(
-        config["axis_label_pt"], figure_size[0], MANUSCRIPT_DIAGNOSTIC_WIDTH_IN
-    )
-    tick_size = source_font_size(
-        config["tick_label_pt"], figure_size[0], MANUSCRIPT_DIAGNOSTIC_WIDTH_IN
-    )
-    title_size = 0.85 * source_font_size(
-        config["legend_pt"], figure_size[0], MANUSCRIPT_DIAGNOSTIC_WIDTH_IN
-    )
+    label_size = source_font_size(config["axis_label_pt"], figure_size[0], MANUSCRIPT_DIAGNOSTIC_WIDTH_IN)
+    tick_size = source_font_size(config["tick_label_pt"], figure_size[0], MANUSCRIPT_DIAGNOSTIC_WIDTH_IN)
+    title_size = 0.85 * source_font_size(config["legend_pt"], figure_size[0], MANUSCRIPT_DIAGNOSTIC_WIDTH_IN)
     fig.set_size_inches(*figure_size, forward=True)
-    label_replacements = {
-        "K_1": r"$K_{\rm B}$",
-        "alpha_1": r"$\alpha$",
-        "xp_1": r"$E_{p}$",
-        "beta_1": r"$\beta$",
-        "K_2": r"$K_{\rm BB}$",
-        "kT_2": r"$kT$",
-    }
+    label_replacements = {"K_1": r"$K_{\rm B}$", "alpha_1": r"$\alpha$", "xp_1": r"$E_{p}$", "beta_1": r"$\beta$",
+                          "K_2": r"$K_{\rm BB}$", "kT_2": r"$kT$"}
     for ax in fig.axes:
-        style_publication_axes(
-            ax,
-            label_size=label_size,
-            tick_size=tick_size,
-            minor_tick_size=tick_size,
-        )
+        style_publication_axes(ax, label_size=label_size, tick_size=tick_size, minor_tick_size=tick_size)
         ax.tick_params(axis="x", which="major", labelrotation=55)
         ax.tick_params(axis="y", which="major", labelrotation=0)
         if ax.get_xlabel() in label_replacements:
@@ -374,13 +235,8 @@ def style_corner_figure(fig, plot_style: Optional[Mapping] = None) -> None:
     fig.subplots_adjust(left=0.10, right=0.99, bottom=0.10, top=0.99, wspace=0.04, hspace=0.04)
 
 
-def save_publication_figure(
-    fig,
-    path: Union[str, Path],
-    *,
-    dpi: int = RASTER_DPI,
-    bbox_inches: Optional[str] = "tight",
-) -> Path:
+def save_publication_figure(fig, path: Union[str, Path], *, dpi: int = RASTER_DPI,
+                            bbox_inches: Optional[str] = "tight") -> Path:
     """Save with a white background and deterministic raster resolution."""
     output = Path(path)
     output.parent.mkdir(parents=True, exist_ok=True)

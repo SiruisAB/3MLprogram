@@ -1,20 +1,9 @@
 # ==========================
 # 模型定义
 # ==========================
-from astromodels import (
-    Band as _AstroBand,
-    DoubleSmoothlyBrokenPowerlaw as _Astro2SBPL,
-    Blackbody as _AstroBlackbody,
-    Cutoff_powerlaw as _AstroCPL,
-    Function1D,
-    FunctionMeta,
-    Log_uniform_prior,
-    Model,
-    NonDissipativePhotosphere as _AstroNDP,
-    PointSource,
-    Powerlaw,
-    Uniform_prior,
-)
+from astromodels import (Band as _AstroBand, DoubleSmoothlyBrokenPowerlaw as _Astro2SBPL, Blackbody as _AstroBlackbody,
+                         Cutoff_powerlaw as _AstroCPL, Function1D, FunctionMeta, Log_uniform_prior, Model,
+                         NonDissipativePhotosphere as _AstroNDP, PointSource, Powerlaw, Uniform_prior)
 import astropy.units as astropy_units
 import os
 import numpy as np
@@ -70,10 +59,7 @@ BAND_PEAK_PRIOR_BOUNDS_KEV = (BAND_PEAK_PRIOR_MIN_KEV, BAND_PEAK_PRIOR_MAX_KEV)
 
 def _band_peak_bounds_for_mode(analysis_mode):
     if "lat" in str(analysis_mode or "").lower():
-        return (
-            BAND_PEAK_PRIOR_MIN_KEV,
-            max(BAND_PEAK_PRIOR_MAX_KEV, BAND_PEAK_LAT_MAX_KEV),
-        )
+        return (BAND_PEAK_PRIOR_MIN_KEV, max(BAND_PEAK_PRIOR_MAX_KEV, BAND_PEAK_LAT_MAX_KEV))
     return BAND_PEAK_PRIOR_BOUNDS_KEV
 
 # The normalizations of Band/CPL/PL are already differential fluxes at their
@@ -90,10 +76,7 @@ def _set_reference_flux_prior(parameter):
     if REFERENCE_FLUX_PRIOR_ENABLED:
         parameter.min_value = REFERENCE_FLUX_PRIOR_LOWER
         parameter.max_value = REFERENCE_FLUX_PRIOR_UPPER
-        parameter.prior = Log_uniform_prior(
-            lower_bound=REFERENCE_FLUX_PRIOR_LOWER,
-            upper_bound=REFERENCE_FLUX_PRIOR_UPPER,
-        )
+        parameter.prior = Log_uniform_prior(lower_bound=REFERENCE_FLUX_PRIOR_LOWER, upper_bound=REFERENCE_FLUX_PRIOR_UPPER)
 
 
 def _set_official_band_shape_priors(alpha, beta):
@@ -113,20 +96,12 @@ def _set_official_band_shape_priors(alpha, beta):
             # supports still guarantee alpha > beta.
             if alpha is not None:
                 alpha.min_value, alpha.max_value = -1.5, 1.0
-                alpha.prior = Truncated_gaussian(
-                    lower_bound=-1.5,
-                    upper_bound=1.0,
-                    mu=BAND_ALPHA_PRIOR_MU,
-                    sigma=BAND_ALPHA_PRIOR_SIGMA,
-                )
+                alpha.prior = Truncated_gaussian(lower_bound=-1.5, upper_bound=1.0, mu=BAND_ALPHA_PRIOR_MU,
+                                                 sigma=BAND_ALPHA_PRIOR_SIGMA)
             if beta is not None:
                 beta.min_value, beta.max_value = -5.0, -1.6
-                beta.prior = Truncated_gaussian(
-                    lower_bound=-5.0,
-                    upper_bound=-1.6,
-                    mu=BAND_BETA_PRIOR_MU,
-                    sigma=BAND_BETA_PRIOR_SIGMA,
-                )
+                beta.prior = Truncated_gaussian(lower_bound=-5.0, upper_bound=-1.6, mu=BAND_BETA_PRIOR_MU,
+                                                sigma=BAND_BETA_PRIOR_SIGMA)
 
 class Blackbody(_AstroBlackbody):
     __doc__ = _AstroBlackbody.__doc__
@@ -291,12 +266,7 @@ def _set_pl_index_prior(parameter):
     lower, upper = PL_INDEX_PRIOR_BOUNDS
     parameter.min_value = lower
     parameter.max_value = upper
-    parameter.prior = Truncated_gaussian(
-        lower_bound=lower,
-        upper_bound=upper,
-        mu=PL_INDEX_PRIOR_MU,
-        sigma=PL_INDEX_PRIOR_SIGMA,
-    )
+    parameter.prior = Truncated_gaussian(lower_bound=lower, upper_bound=upper, mu=PL_INDEX_PRIOR_MU, sigma=PL_INDEX_PRIOR_SIGMA)
 
 
 class MultiColorBlackBody(Function1D, metaclass=FunctionMeta):
@@ -432,18 +402,10 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         # Keep the Band-only comparison on exactly the same Band prior as
         # band+bb: truncated Gaussians for alpha/beta and xp log-U(10, 5000/10000) keV.
         m.K.prior = Log_uniform_prior(lower_bound=parameters[0]*1E-3, upper_bound=1E1)
-        m.alpha.prior = Truncated_gaussian(
-            lower_bound=-1.5,
-            upper_bound=1.0,
-            mu=BAND_ALPHA_PRIOR_MU,
-            sigma=BAND_ALPHA_PRIOR_SIGMA,
-        )
-        m.beta.prior = Truncated_gaussian(
-            lower_bound=-5.0,
-            upper_bound=-1.6,
-            mu=BAND_BETA_PRIOR_MU,
-            sigma=BAND_BETA_PRIOR_SIGMA,
-        )
+        m.alpha.prior = Truncated_gaussian(lower_bound=-1.5, upper_bound=1.0, mu=BAND_ALPHA_PRIOR_MU,
+                                           sigma=BAND_ALPHA_PRIOR_SIGMA)
+        m.beta.prior = Truncated_gaussian(lower_bound=-5.0, upper_bound=-1.6, mu=BAND_BETA_PRIOR_MU,
+                                          sigma=BAND_BETA_PRIOR_SIGMA)
 
         m.K, m.alpha, m.xp, m.beta = parameters[0], parameters[1], parameters[2], parameters[3]
         m.K.min_value, m.K.max_value = 1e-7, 1e1
@@ -532,11 +494,7 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         m.alpha.prior = Truncated_gaussian(lower_bound=-1.5, upper_bound=3.0, mu=parameters[1], sigma=0.5)
         # 初始化参数值
         m.K, m.alpha, m.break_energy, m.beta, m.break_scale = (
-            parameters[0],
-            parameters[1],
-            parameters[2],
-            parameters[3],
-            parameters[4],
+            parameters[0], parameters[1], parameters[2], parameters[3], parameters[4],
         )
         m.alpha.min_value, m.alpha.max_value = -2, 5.0
         m.beta.min_value, m.beta.max_value = -10, -1.5
@@ -555,18 +513,10 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         band.K.prior = Log_uniform_prior(lower_bound=1e-7, upper_bound=1E1)
         # Informative truncated-Gaussian shape priors; disjoint supports
         # guarantee alpha > beta.
-        band.alpha.prior = Truncated_gaussian(
-            lower_bound=-1.5,
-            upper_bound=1.0,
-            mu=BAND_ALPHA_PRIOR_MU,
-            sigma=BAND_ALPHA_PRIOR_SIGMA,
-        )
-        band.beta.prior = Truncated_gaussian(
-            lower_bound=-5.0,
-            upper_bound=-1.6,
-            mu=BAND_BETA_PRIOR_MU,
-            sigma=BAND_BETA_PRIOR_SIGMA,
-        )
+        band.alpha.prior = Truncated_gaussian(lower_bound=-1.5, upper_bound=1.0, mu=BAND_ALPHA_PRIOR_MU,
+                                              sigma=BAND_ALPHA_PRIOR_SIGMA)
+        band.beta.prior = Truncated_gaussian(lower_bound=-5.0, upper_bound=-1.6, mu=BAND_BETA_PRIOR_MU,
+                                             sigma=BAND_BETA_PRIOR_SIGMA)
         # band.piv.prior = Uniform_prior(lower_bound=1, upper_bound=1e8)
         # 必须显式设 min/max：给参数赋 .prior 不会同步更新取值边界，
         # 新先验放宽后（beta 到 -5、K 到 1e-7）若不设，采样器会撞
@@ -728,12 +678,7 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         parameters = [1E-6, 8, 500, 0.0, 1e-4, -2.0]
         mbb.K.prior = Log_uniform_prior(lower_bound=1e-10, upper_bound=1e3)
         mbb.m.prior = Uniform_prior(lower_bound=-2.5, upper_bound=1)
-        mbb.K, mbb.kT_min, mbb.kT_max, mbb.m = (
-            parameters[0],
-            parameters[1],
-            parameters[2],
-            parameters[3],
-        )
+        mbb.K, mbb.kT_min, mbb.kT_max, mbb.m = (parameters[0], parameters[1], parameters[2], parameters[3])
         _set_energy_prior(mbb.kT_min, thermal_bounds)
         _set_energy_prior(mbb.kT_max, thermal_bounds)
         pl.K.prior = Log_uniform_prior(lower_bound=1e-8, upper_bound=1e1)
@@ -937,9 +882,7 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         m.xp.value = 300.0
         xb_upper = min(1.0e3, float(energy_bounds[1]))
         m.xb.min_value, m.xb.max_value = float(energy_bounds[0]), xb_upper
-        m.xb.prior = Log_uniform_prior(
-            lower_bound=float(energy_bounds[0]), upper_bound=xb_upper
-        )
+        m.xb.prior = Log_uniform_prior(lower_bound=float(energy_bounds[0]), upper_bound=xb_upper)
         m.xb.value = 100.0
 
         m.beta.prior = Uniform_prior(lower_bound=-5.0, upper_bound=-1.6)

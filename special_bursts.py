@@ -29,13 +29,7 @@ def _normalize_time_segments(raw_segments: Any) -> List[Dict[str, Any]]:
             stop = float(seg["stop"])
         except Exception:
             continue
-        normalized.append(
-            {
-                "name": str(seg.get("name", f"seg{idx + 1}")),
-                "start": start,
-                "stop": stop,
-            }
-        )
+        normalized.append({"name": str(seg.get("name", f"seg{idx + 1}")), "start": start, "stop": stop})
     return normalized
 
 
@@ -115,22 +109,13 @@ def format_time_segments_text(segments: Sequence[dict]) -> str:
 
     rows: List[str] = []
     for idx, segment in enumerate(_normalize_time_segments(list(segments)), start=1):
-        rows.append(
-            f"{segment.get('name') or f'seg{idx}'} {float(segment['start']):g} {float(segment['stop']):g}"
-        )
+        rows.append(f"{segment.get('name') or f'seg{idx}'} {float(segment['start']):g} {float(segment['stop']):g}")
     return "\n".join(rows)
 
 
-def upsert_special_burst_config(
-    yaml_path: str | Path,
-    *,
-    name: str,
-    bnname: str,
-    active_interval: str = "",
-    background_interval: str = "",
-    time_segments: Sequence[dict],
-    description: str = "特殊时间分段与背景窗",
-) -> Dict[str, Any]:
+def upsert_special_burst_config(yaml_path: str | Path, *, name: str, bnname: str, active_interval: str = "",
+                                background_interval: str = "", time_segments: Sequence[dict],
+                                description: str = "特殊时间分段与背景窗") -> Dict[str, Any]:
     """Insert or replace one burst in ``special_bursts.yaml``.
 
     Existing rows are matched by ``bnname`` first and ``name`` second. Other
@@ -150,10 +135,7 @@ def upsert_special_burst_config(
     if not normalized_segments:
         raise ValueError("至少需要一个有效的 time_segments")
 
-    burst: Dict[str, Any] = {
-        "name": clean_name,
-        "bnname": clean_bnname,
-    }
+    burst: Dict[str, Any] = {"name": clean_name, "bnname": clean_bnname}
     clean_description = str(description).strip()
     if clean_description:
         burst["description"] = clean_description
@@ -290,12 +272,8 @@ def parse_bti_intervals(raw: Any) -> List[tuple[float, float]]:
     return _merge_interval_pairs(parsed)
 
 
-def load_bti_intervals_from_registry(
-    bnname: str,
-    *,
-    mode: str = "gbm+lat",
-    registry_path: Optional[str | Path] = None,
-) -> tuple[List[tuple[float, float]], str]:
+def load_bti_intervals_from_registry(bnname: str, *, mode: str = "gbm+lat",
+                                     registry_path: Optional[str | Path] = None) -> tuple[List[tuple[float, float]], str]:
     """Load official GBM/LAT BTI windows from bti_registry.yaml."""
 
     path = Path(registry_path) if registry_path else (Path(__file__).parent / BTI_REGISTRY_YAML_DEFAULT)
@@ -324,13 +302,8 @@ def load_bti_intervals_from_registry(
     return [], ""
 
 
-def resolve_bti_exclusions_for_burst(
-    bnname: str,
-    *,
-    mode: str = "gbm+lat",
-    special_cfg: Optional[Dict[str, Any]] = None,
-    registry_path: Optional[str | Path] = None,
-) -> tuple[List[tuple[float, float]], str]:
+def resolve_bti_exclusions_for_burst(bnname: str, *, mode: str = "gbm+lat", special_cfg: Optional[Dict[str, Any]] = None,
+                                     registry_path: Optional[str | Path] = None) -> tuple[List[tuple[float, float]], str]:
     """Combine official registry BTIs and special_cfg['exclude_intervals']."""
 
     reg_bti, reg_src = load_bti_intervals_from_registry(bnname, mode=mode, registry_path=registry_path)
@@ -344,11 +317,8 @@ def resolve_bti_exclusions_for_burst(
     return merged, "; ".join(sources)
 
 
-def apply_bti_exclusions_to_segments(
-    segments: Sequence[dict],
-    exclude_intervals: Sequence[tuple[float, float]],
-    min_seg_dt: float = 0.05,
-) -> tuple[List[Dict[str, Any]], List[str]]:
+def apply_bti_exclusions_to_segments(segments: Sequence[dict], exclude_intervals: Sequence[tuple[float, float]],
+                                     min_seg_dt: float = 0.05) -> tuple[List[Dict[str, Any]], List[str]]:
     """Clip or split time_segments around official BTI intervals."""
 
     merged_bti = _merge_interval_pairs(exclude_intervals)

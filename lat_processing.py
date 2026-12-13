@@ -25,19 +25,9 @@ except ModuleNotFoundError:  # pragma: no cover
     OGIPLike = object  # type: ignore[assignment]
     my_apps = None  # type: ignore[assignment]
 
-_P8R3_IRF_EVCLASS: dict[str, int] = {
-    "p8_transient100e": 2,
-    "p8_transient100": 4,
-    "p8_transient020e": 8,
-    "p8_transient020": 16,
-    "p8_transient010e": 32,
-    "p8_transient010": 64,
-    "p8_source": 128,
-    "p8_clean": 256,
-    "p8_ultraclean": 512,
-    "p8_ultracleanveto": 1024,
-    "p8_sourceveto": 2048,
-}
+_P8R3_IRF_EVCLASS: dict[str, int] = {"p8_transient100e": 2, "p8_transient100": 4, "p8_transient020e": 8, "p8_transient020": 16,
+                        "p8_transient010e": 32, "p8_transient010": 64, "p8_source": 128, "p8_clean": 256, "p8_ultraclean": 512,
+                        "p8_ultracleanveto": 1024, "p8_sourceveto": 2048}
 
 
 def _gtselect_evclass_for_session() -> int:
@@ -157,20 +147,8 @@ def _configure_gtbin_counts_map(ft2_file: str, evfile: str) -> str:
 def _generate_lat_response(ft2_file: str, pha_file: str) -> str:
     pha_stem = os.path.splitext(os.path.basename(pha_file))[0]
     rsp_file = f"{pha_stem}.rsp"
-    cmd = [
-        "gtrspgen",
-        f"specfile={pha_file}",
-        f"scfile={ft2_file}",
-        "respalg=PS",
-        f"outfile={rsp_file}",
-        "irfs=CALDB",
-        "ebinalg=LOG",
-        "emin=100.0",
-        "emax=100000.0",
-        "enumbins=100",
-        "thetacut=90.0",
-        "dcostheta=0.05",
-    ]
+    cmd = ["gtrspgen", f"specfile={pha_file}", f"scfile={ft2_file}", "respalg=PS", f"outfile={rsp_file}", "irfs=CALDB",
+           "ebinalg=LOG", "emin=100.0", "emax=100000.0", "enumbins=100", "thetacut=90.0", "dcostheta=0.05"]
     subprocess.run(cmd, check=True)
     return rsp_file
 
@@ -191,12 +169,7 @@ def _lookup_lat_target_info(bnname: str) -> Optional[dict]:
         grb_name = re.sub(r"\s+", "", str(row["gcn_name"]))
         trig_time = float(row["trigger_met"])
         ra_str, dec_str = str(row["ra,dec"]).split(",")
-        return {
-            "grb_name": grb_name,
-            "trigger_met": trig_time,
-            "ra": float(ra_str),
-            "dec": float(dec_str),
-        }
+        return {"grb_name": grb_name, "trigger_met": trig_time, "ra": float(ra_str), "dec": float(dec_str)}
     except KeyError:
         pass
     except Exception as exc:  # noqa: BLE001
@@ -219,12 +192,7 @@ def _lookup_lat_target_info(bnname: str) -> Optional[dict]:
     dec = pd.to_numeric(r.get("dec"), errors="coerce")
     if pd.isna(met) or pd.isna(ra) or pd.isna(dec):
         return None
-    return {
-        "grb_name": str(r["grb_name"]).strip(),
-        "trigger_met": float(met),
-        "ra": float(ra),
-        "dec": float(dec),
-    }
+    return {"grb_name": str(r["grb_name"]).strip(), "trigger_met": float(met), "ra": float(ra), "dec": float(dec)}
 
 
 def process_lat_data(bnname: str, t0: float, t1: float, _result_dir: str) -> Optional[OGIPLike]:
@@ -235,10 +203,7 @@ def process_lat_data(bnname: str, t0: float, t1: float, _result_dir: str) -> Opt
         log(f"开始处理LAT数据: {bnname}")
         info = _lookup_lat_target_info(bnname)
         if info is None:
-            log(
-                f"警告: 未找到 {bnname} 的 LAT 目标信息"
-                "（fermilat-grb.xls 与联合目标交叉表均无该暴），跳过 LAT 处理"
-            )
+            log(f"警告: 未找到 {bnname} 的 LAT 目标信息" "（fermilat-grb.xls 与联合目标交叉表均无该暴），跳过 LAT 处理")
             return None
         grb_name = info["grb_name"]
         trig_time = info["trigger_met"]
@@ -258,10 +223,7 @@ def process_lat_data(bnname: str, t0: float, t1: float, _result_dir: str) -> Opt
         try:
             gtselect_outfile = _configure_gtselect_filter(t0=t0, t1=t1, trig_time=trig_time, ra=ra, dec=dec, ft1_file=ft1_file, out_dir=result_dir)
             if not _gtselect_output_has_events(gtselect_outfile):
-                log(
-                    f"{bnname}: bin [{t0:g}, {t1:g}] 内没有 LAT 事件"
-                    "（LAT 辐射窗与分析 bin 不重叠），跳过 LAT 插件"
-                )
+                log(f"{bnname}: bin [{t0:g}, {t1:g}] 内没有 LAT 事件" "（LAT 辐射窗与分析 bin 不重叠），跳过 LAT 插件")
                 return None
             pha_file = _configure_gtbin_counts_map(ft2_file=ft2_file, evfile=gtselect_outfile)
             rsp_file = _generate_lat_response(ft2_file=ft2_file, pha_file=pha_file)

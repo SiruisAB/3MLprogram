@@ -24,17 +24,7 @@ from .session import session
 
 BNNAME_RE = re.compile(r"^bn\d{9}$")
 
-REQUIRED_TABLE_COLUMNS = (
-    "bnname",
-    "grb_name",
-    "gbm_held",
-    "lat_downloaded",
-    "trigger_met",
-    "ra",
-    "dec",
-    "T0",
-    "T1",
-)
+REQUIRED_TABLE_COLUMNS = ("bnname", "grb_name", "gbm_held", "lat_downloaded", "trigger_met", "ra", "dec", "T0", "T1")
 
 LAT_EVENT_PATTERNS = ("*_EV*.fits", "*_PH*.fits", "*FT1*.fits")
 LAT_SC_PATTERN = "*_SC*.fits"
@@ -91,23 +81,9 @@ class JointSelectionResult:
         return dict(sorted(counts.items()))
 
     def to_frame(self) -> pd.DataFrame:
-        return pd.DataFrame(
-            [
-                {
-                    "bnname": t.bnname,
-                    "grb_name": t.grb_name,
-                    "year": t.year,
-                    "trigger_met": t.trigger_met,
-                    "T0": t.t0,
-                    "T1": t.t1,
-                    "ra": t.ra,
-                    "dec": t.dec,
-                    "window_source": t.window_source,
-                    "lat_ts": t.lat_ts,
-                }
-                for t in self.targets
-            ]
-        )
+        return pd.DataFrame([{"bnname": t.bnname, "grb_name": t.grb_name, "year": t.year, "trigger_met": t.trigger_met,
+                            "T0": t.t0, "T1": t.t1, "ra": t.ra, "dec": t.dec, "window_source": t.window_source,
+                            "lat_ts": t.lat_ts} for t in self.targets])
 
 
 def _truthy(value, default: bool = False) -> bool:
@@ -156,20 +132,12 @@ def load_joint_target_table(path: Optional[str] = None) -> pd.DataFrame:
     return table
 
 
-def select_joint_targets(
-    criteria: Optional[JointSelectionCriteria] = None,
-    *,
-    table: Optional[pd.DataFrame] = None,
-    data_dir=None,
-    lat_root=None,
-) -> JointSelectionResult:
+def select_joint_targets(criteria: Optional[JointSelectionCriteria] = None, *, table: Optional[pd.DataFrame] = None,
+                         data_dir=None, lat_root=None) -> JointSelectionResult:
     """按判据顺序筛选；每步的排除原因归组记录，先到先得。"""
     criteria = criteria or JointSelectionCriteria()
     if "lat" not in criteria.analysis_mode:
-        raise ValueError(
-            "联合目标选择的宇宙是 LAT 候选暴，analysis_mode 只接受 gbm+lat / lat；"
-            "gbm-only 请走 GBM 目录表流程（--gcn-all 等）。"
-        )
+        raise ValueError("联合目标选择的宇宙是 LAT 候选暴，analysis_mode 只接受 gbm+lat / lat；" "gbm-only 请走 GBM 目录表流程（--gcn-all 等）。")
     if table is None:
         table = load_joint_target_table()
     gbm_root = Path(data_dir if data_dir is not None else session.data_dir)
@@ -240,25 +208,11 @@ def select_joint_targets(
             drop(bn, f"LAT TS < {criteria.min_lat_ts:g}")
             continue
 
-        targets.append(
-            JointTarget(
-                bnname=bn,
-                grb_name=grb_name,
-                year=year,
-                trigger_met=met,
-                t0=t0,
-                t1=t1,
-                ra=ra,
-                dec=dec,
-                window_source=str(row.get("window_source", "") or ""),
-                lat_ts=lat_ts,
-            )
-        )
+        targets.append(JointTarget(bnname=bn, grb_name=grb_name, year=year, trigger_met=met, t0=t0, t1=t1, ra=ra, dec=dec,
+                       window_source=str(row.get("window_source", "") or ""), lat_ts=lat_ts))
 
     targets.sort(key=lambda t: t.bnname)
-    return JointSelectionResult(
-        criteria=criteria, targets=targets, excluded=excluded
-    )
+    return JointSelectionResult(criteria=criteria, targets=targets, excluded=excluded)
 
 
 def format_selection_report(result: JointSelectionResult, max_listed: int = 20) -> str:
@@ -277,9 +231,7 @@ def format_selection_report(result: JointSelectionResult, max_listed: int = 20) 
     return "\n".join(lines)
 
 
-def restrict_result_targets(
-    result: JointSelectionResult, only: Sequence[str]
-) -> JointSelectionResult:
+def restrict_result_targets(result: JointSelectionResult, only: Sequence[str]) -> JointSelectionResult:
     """把选择结果收窄到指定 bn 子集（只能收窄，不能引入未选中的目标）。"""
     known = {t.bnname for t in result.targets}
     wanted = [str(b).strip().lower() for b in dict.fromkeys(only)]
@@ -287,12 +239,8 @@ def restrict_result_targets(
     if unknown:
         raise ValueError("以下 bn 不在当前选择结果中: " + ", ".join(unknown))
     keep = set(wanted)
-    return JointSelectionResult(
-        criteria=result.criteria,
-        targets=[t for t in result.targets if t.bnname in keep],
-        excluded=result.excluded,
-        table_path=result.table_path,
-    )
+    return JointSelectionResult(criteria=result.criteria, targets=[t for t in result.targets if t.bnname in keep],
+                                excluded=result.excluded, table_path=result.table_path)
 
 
 def joint_batch_state_path() -> Path:
@@ -339,17 +287,10 @@ def request_batch_stop() -> dict:
     state = read_running_batch()
     if not state or not batch_pid_alive(int(state.get("pid", 0))):
         raise RuntimeError("没有运行中的批量任务")
-    joint_batch_stop_flag_path().write_text(
-        json.dumps(
-            {"requested": time.strftime("%Y-%m-%d %H:%M:%S"), "pid": state["pid"]},
-            ensure_ascii=False,
-        ),
-        encoding="utf-8",
-    )
+    joint_batch_stop_flag_path().write_text(json.dumps({"requested": time.strftime("%Y-%m-%d %H:%M:%S"), "pid": state["pid"]},
+                               ensure_ascii=False), encoding="utf-8")
     state["stop_requested"] = time.strftime("%Y-%m-%d %H:%M:%S")
-    joint_batch_state_path().write_text(
-        json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    joint_batch_state_path().write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
     return state
 
 
@@ -381,9 +322,7 @@ def force_stop_batch() -> dict:
     else:
         state.pop("force_stopped", None)
     state["kill_attempted"] = killed
-    joint_batch_state_path().write_text(
-        json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    joint_batch_state_path().write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
     return state
 
 
@@ -392,15 +331,9 @@ def add_selection_arguments(parser) -> None:
     parser.add_argument("--year-to", type=int, default=None, help="截止年份（含）")
     parser.add_argument("--min-lat-ts", type=float, default=None, help="2FLGC LAT TS 下限")
     parser.add_argument("--include-lle-only", action="store_true", help="纳入 LLE-only 探测的暴")
-    parser.add_argument(
-        "--analysis-mode", choices=("gbm+lat", "lat"), default="gbm+lat", help="联合分析模式"
-    )
-    parser.add_argument(
-        "--table", default=None, help="交叉表 CSV 路径（默认 session.joint_target_csv）"
-    )
-    parser.add_argument(
-        "--no-verify-on-disk", action="store_true", help="跳过磁盘复核，只信交叉表标志位"
-    )
+    parser.add_argument("--analysis-mode", choices=("gbm+lat", "lat"), default="gbm+lat", help="联合分析模式")
+    parser.add_argument("--table", default=None, help="交叉表 CSV 路径（默认 session.joint_target_csv）")
+    parser.add_argument("--no-verify-on-disk", action="store_true", help="跳过磁盘复核，只信交叉表标志位")
     parser.add_argument("--output", default=None, help="选中目标 CSV 输出路径")
     parser.add_argument("--grbs-file", default=None, help="bn 名单输出路径（每行一个）")
     parser.add_argument("--run", action="store_true", help="把选中目标直接交给批量联合分析")
@@ -408,30 +341,11 @@ def add_selection_arguments(parser) -> None:
     parser.add_argument("--summary-csv-name", default=None)
     parser.add_argument("--session-log", action="store_true")
     parser.add_argument("--models", nargs="+", default=None, help="透传给分析的模型列表")
-    parser.add_argument(
-        "--model-fit-timeout",
-        type=float,
-        default=None,
-        help="单个模型拟合的超时秒数（默认 5400；<=0 表示不限时）",
-    )
-    parser.add_argument(
-        "--only", nargs="+", default=None, help="仅保留选中结果里的这些 bn（子集收窄）"
-    )
-    parser.add_argument(
-        "--stop-running",
-        action="store_true",
-        help="请求运行中的批量分析优雅停止（完成当前暴后退出）",
-    )
-    parser.add_argument(
-        "--force-stop-running",
-        action="store_true",
-        help="强制停止运行中的批量分析（SIGKILL 进程组）",
-    )
-    parser.add_argument(
-        "--lat-extended-three-ml",
-        action="store_true",
-        help="为每个暴跑 LAT Extended + GtBurst + threeML 全流程（非常耗时）",
-    )
+    parser.add_argument("--model-fit-timeout", type=float, default=None, help="单个模型拟合的超时秒数（默认 5400；<=0 表示不限时）")
+    parser.add_argument("--only", nargs="+", default=None, help="仅保留选中结果里的这些 bn（子集收窄）")
+    parser.add_argument("--stop-running", action="store_true", help="请求运行中的批量分析优雅停止（完成当前暴后退出）")
+    parser.add_argument("--force-stop-running", action="store_true", help="强制停止运行中的批量分析（SIGKILL 进程组）")
+    parser.add_argument("--lat-extended-three-ml", action="store_true", help="为每个暴跑 LAT Extended + GtBurst + threeML 全流程（非常耗时）")
 
 
 def cli_main_from_args(args):
@@ -451,14 +365,9 @@ def cli_main_from_args(args):
             return 1
         return 0
 
-    criteria = JointSelectionCriteria(
-        year_from=args.year_from,
-        year_to=args.year_to,
-        min_lat_ts=args.min_lat_ts,
-        include_lle_only=args.include_lle_only,
-        analysis_mode=args.analysis_mode,
-        verify_on_disk=not args.no_verify_on_disk,
-    )
+    criteria = JointSelectionCriteria(year_from=args.year_from, year_to=args.year_to, min_lat_ts=args.min_lat_ts,
+                                      include_lle_only=args.include_lle_only, analysis_mode=args.analysis_mode,
+                                      verify_on_disk=not args.no_verify_on_disk)
     table = load_joint_target_table(args.table) if args.table else None
     result = select_joint_targets(criteria, table=table)
     if args.only:
@@ -483,19 +392,11 @@ def cli_main_from_args(args):
 
     clear_batch_stop_flag()
 
-    overrides = GRBRunOverrides(
-        models=list(args.models) if args.models else None,
-        lat_three_ml_full=True if getattr(args, "lat_extended_three_ml", False) else None,
-        model_fit_timeout_s=getattr(args, "model_fit_timeout", None),
-    )
+    overrides = GRBRunOverrides(models=list(args.models) if args.models else None,
+                                lat_three_ml_full=True if getattr(args, "lat_extended_three_ml", False) else None,
+                                model_fit_timeout_s=getattr(args, "model_fit_timeout", None))
     if overrides.is_empty():
         overrides = None
-    pipeline_main(
-        target_grbs=result.bnnames,
-        analysis_mode=args.analysis_mode,
-        result_root=args.result_root,
-        summary_csv_name=args.summary_csv_name,
-        session_log=args.session_log,
-        run_overrides=overrides,
-    )
+    pipeline_main(target_grbs=result.bnnames, analysis_mode=args.analysis_mode, result_root=args.result_root,
+                  summary_csv_name=args.summary_csv_name, session_log=args.session_log, run_overrides=overrides)
     return 0

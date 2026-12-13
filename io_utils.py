@@ -22,18 +22,10 @@ def merge_lat_catalog_frames(historical: pd.DataFrame, gcn: pd.DataFrame) -> pd.
     historical = historical.copy()
     gcn = gcn.copy()
 
-    historical.index = historical.get("name", pd.Series(index=historical.index, dtype=object)).map(
-        normalize_lat_trigger_name
-    )
-    gcn.index = gcn.get("trigname", pd.Series(index=gcn.index, dtype=object)).map(
-        normalize_lat_trigger_name
-    )
+    historical.index = historical.get("name", pd.Series(index=historical.index, dtype=object)).map(normalize_lat_trigger_name)
+    gcn.index = gcn.get("trigname", pd.Series(index=gcn.index, dtype=object)).map(normalize_lat_trigger_name)
 
-    merged = pd.concat(
-        [historical.loc[historical.index.notna()], gcn.loc[gcn.index.notna()]],
-        axis=0,
-        sort=False,
-    )
+    merged = pd.concat([historical.loc[historical.index.notna()], gcn.loc[gcn.index.notna()]], axis=0, sort=False)
     return merged.loc[~merged.index.duplicated(keep="last")]
 
 
@@ -108,12 +100,7 @@ def _append_exception_log(result_root: str, bn_label: str, tb_text: str) -> None
 
 def find_files(path: str, ext: str) -> List[str]:
     """在 path 下递归查找指定扩展名的所有文件。"""
-    return [
-        os.path.join(root, fname)
-        for root, _, files in os.walk(path)
-        for fname in files
-        if fname.endswith(ext)
-    ]
+    return [os.path.join(root, fname) for root, _, files in os.walk(path) for fname in files if fname.endswith(ext)]
 
 
 def find_files_any(path: str, exts) -> List[str]:
@@ -154,11 +141,7 @@ def _gll_basename_for_extended_lat_copy(fname: str, bn_name: str) -> str | None:
     return None
 
 
-def copy_extended_lat_to_bn_dir(
-    grb_name: str,
-    dest_bn_dir: str,
-    extended_root: str | None = None,
-) -> bool:
+def copy_extended_lat_to_bn_dir(grb_name: str, dest_bn_dir: str, extended_root: str | None = None) -> bool:
     """
     将 ``Extended_data_ex/{grb_name}/`` 下的 LAT 文件复制到当前 GRB 的 ``{bn_name}`` 结果目录。
 
@@ -167,11 +150,7 @@ def copy_extended_lat_to_bn_dir(
     :param extended_root: 默认为 ``session.extended_lat_data_root``
     :return: 是否执行了复制（源目录存在且至少复制了一个文件则为 True）
     """
-    root = (
-        extended_root
-        if extended_root is not None
-        else getattr(session, "extended_lat_data_root", "")
-    )
+    root = (extended_root if extended_root is not None else getattr(session, "extended_lat_data_root", ""))
     src = os.path.join(os.path.expanduser(root), grb_name)
     if not os.path.isdir(src):
         log(f"Extended LAT 源目录不存在，跳过复制: {src}")
@@ -203,8 +182,4 @@ def copy_extended_lat_to_bn_dir(
 
 def read_catalog() -> pd.DataFrame:
     """读取 GBM 目录表（fermigbrst）。"""
-    return pd.read_excel(
-        session.catalog_xls,
-        sheet_name="fermigbrst",
-        index_col="trigger_name",
-    )
+    return pd.read_excel(session.catalog_xls, sheet_name="fermigbrst", index_col="trigger_name")

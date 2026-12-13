@@ -22,62 +22,37 @@ DEFAULT_ARCHIVE_TAR = Path("/home/mxr/lee/data/archive.json.tar.gz")
 DEFAULT_ARCHIVE_DIR = Path("/home/mxr/lee/data/archive.json")
 DEFAULT_OUTPUT_CSV = Path("/home/mxr/lee/data/GRB_FermiLAT_Time_Extended.csv")
 
-OUTPUT_COLUMNS = [
-    "Circular ID",
-    "GRB Name",
-    "Trigger Time",
-    "T0 (s)",
-    "T1 (s)",
-    "Photon Energy",
-    "HE Photon Time (s)",
-    "RA",
-    "DEC",
-]
+OUTPUT_COLUMNS = ["Circular ID", "GRB Name", "Trigger Time", "T0 (s)", "T1 (s)", "Photon Energy", "HE Photon Time (s)", "RA",
+                  "DEC"]
 
 RE_GRB_NAME = re.compile(r"(GRB\s*\d{6}[A-Z]?)", re.IGNORECASE)
-RE_TIME_MAIN = re.compile(
-    r"time\s+interval[*]*\s*(?:of\s*)?([-+]?\d*\.?\d+)\s*(?:-|–|to)\s*([-+]?\d*\.?\d+)\s*s",
-    re.IGNORECASE,
-)
+RE_TIME_MAIN = re.compile(r"time\s+interval[*]*\s*(?:of\s*)?([-+]?\d*\.?\d+)\s*(?:-|–|to)\s*([-+]?\d*\.?\d+)\s*s",
+                          re.IGNORECASE)
 RE_TIME_T0PLUS = re.compile(r"t0\+([0-9]+)\s*(?:to|and|-)\s*t0\+([0-9]+)", re.IGNORECASE)
-RE_TIME_BETWEEN = re.compile(
-    r"between\s*t0\s*\+\s*([0-9]+)\s*s\s*and\s*t0\s*\+\s*([0-9]+)\s*s", re.IGNORECASE
-)
-RE_TIME_MIXED = re.compile(
-    r"t0\+([0-9]+)\s*(ks|s|m|h)?\s*[-–]\s*t0\+([0-9]+)\s*(ks|s|m|h)", re.IGNORECASE
-)
+RE_TIME_BETWEEN = re.compile(r"between\s*t0\s*\+\s*([0-9]+)\s*s\s*and\s*t0\s*\+\s*([0-9]+)\s*s", re.IGNORECASE)
+RE_TIME_MIXED = re.compile(r"t0\+([0-9]+)\s*(ks|s|m|h)?\s*[-–]\s*t0\+([0-9]+)\s*(ks|s|m|h)", re.IGNORECASE)
 RE_TIME_T0_START = re.compile(r"t0\s*[-–]\s*t0\+([0-9]+)\s*(ks|s|m|h)?", re.IGNORECASE)
 RE_TIME_DURING = re.compile(r"during the interval\s+0\s+([0-9]+)\s*s", re.IGNORECASE)
-RE_TIME_NUMBERS = re.compile(
-    r"([0-9]+)\s*[-–]\s*([0-9]+)\s*(ks|s|m|h)(?=\s*(?:after|from|starting))", re.IGNORECASE
-)
+RE_TIME_NUMBERS = re.compile(r"([0-9]+)\s*[-–]\s*([0-9]+)\s*(ks|s|m|h)(?=\s*(?:after|from|starting))", re.IGNORECASE)
 RE_PHOTON = re.compile(
     r"highest[- ]energy photon.*?is\s+a\s+([0-9]*\.?[0-9]+)\s*(gev|mev).*?"
     r"observed\s*(?:~|about|around)?\s*([0-9]*\.?[0-9]+)\s*seconds\s*[\n ]*after the "
-    r"(?:gbm|swift|fermi) trigger",
-    re.IGNORECASE | re.DOTALL,
+    r"(?:gbm|swift|fermi) trigger", re.IGNORECASE | re.DOTALL,
 )
 RE_PHOTON_ALT = re.compile(
     r"observed\s+(?:at\s+)?(?:~|about|approximately)?\s*([0-9]*\.?[0-9]+)\s*seconds?\s+after.*?"
-    r"(?:gbm|swift|fermi).*?trigger",
-    re.IGNORECASE,
+    r"(?:gbm|swift|fermi).*?trigger", re.IGNORECASE,
 )
 RE_TRIGGER = re.compile(r"trigger\s+([0-9]+(?:\.[0-9]+)?)", re.IGNORECASE)
-RE_TRIGGER_SLASH = re.compile(
-    r"trigger\s+([0-9]+(?:\.[0-9]+)?)\s*/\s*([0-9]+(?:\.[0-9]+)?)", re.IGNORECASE
-)
+RE_TRIGGER_SLASH = re.compile(r"trigger\s+([0-9]+(?:\.[0-9]+)?)\s*/\s*([0-9]+(?:\.[0-9]+)?)", re.IGNORECASE)
 RE_FLUX_INTERVAL = re.compile(
     r"the photon flux.*?in the time interval\s+([0-9]*\.?[0-9]+)\s*[-–]\s*"
-    r"([0-9]*\.?[0-9]+)\s*(ks|s|m|h).*?after ",
-    re.IGNORECASE,
+    r"([0-9]*\.?[0-9]+)\s*(ks|s|m|h).*?after ", re.IGNORECASE,
 )
-RE_POSITION = re.compile(
-    r"RA,\s*Dec\s*\)?\s*=\s*([0-9]+\.[0-9]+)\s*,\s*([+-]?[0-9]+\.[0-9]+)", re.IGNORECASE
-)
+RE_POSITION = re.compile(r"RA,\s*Dec\s*\)?\s*=\s*([0-9]+\.[0-9]+)\s*,\s*([+-]?[0-9]+\.[0-9]+)", re.IGNORECASE)
 RE_POSITION_ALT = re.compile(
     r"RA[=:]\s*([0-9]+\.[0-9]+)\s*(?:deg)?\s*(?:[,/&]\s*|and\s+)"
-    r"(?:Dec[=:]\s*|\s+)([+-]?[0-9]+\.[0-9]+)\s*(?:deg)?",
-    re.IGNORECASE,
+    r"(?:Dec[=:]\s*|\s+)([+-]?[0-9]+\.[0-9]+)\s*(?:deg)?", re.IGNORECASE,
 )
 
 
@@ -116,15 +91,8 @@ def _seconds(value: float, unit: str) -> float:
 
 
 def _extract_interval(body: str) -> tuple[str, str]:
-    patterns = [
-        ("main", RE_TIME_MAIN),
-        ("t0plus", RE_TIME_T0PLUS),
-        ("between", RE_TIME_BETWEEN),
-        ("mixed", RE_TIME_MIXED),
-        ("t0_start", RE_TIME_T0_START),
-        ("during", RE_TIME_DURING),
-        ("numbers", RE_TIME_NUMBERS),
-    ]
+    patterns = [("main", RE_TIME_MAIN), ("t0plus", RE_TIME_T0PLUS), ("between", RE_TIME_BETWEEN), ("mixed", RE_TIME_MIXED),
+                ("t0_start", RE_TIME_T0_START), ("during", RE_TIME_DURING), ("numbers", RE_TIME_NUMBERS)]
     for name, pattern in patterns:
         match = pattern.search(body)
         if not match:
@@ -179,18 +147,9 @@ def _parse_record(filename: str, data: dict) -> dict | None:
     position_match = RE_POSITION.search(body) or RE_POSITION_ALT.search(body)
     ra = position_match.group(1) if position_match else "N/A"
     dec = position_match.group(2) if position_match else "N/A"
-    return {
-        "Circular ID": data.get("circularId", "N/A"),
-        "GRB Name": grb_name,
-        "Trigger Time": trigger_time,
-        "T0 (s)": t0,
-        "T1 (s)": t1,
-        "Photon Energy": photon_energy,
-        "HE Photon Time (s)": photon_time,
-        "RA": ra,
-        "DEC": dec,
-        "File": filename,
-    }
+    return {"Circular ID": data.get("circularId", "N/A"), "GRB Name": grb_name, "Trigger Time": trigger_time, "T0 (s)": t0,
+            "T1 (s)": t1, "Photon Energy": photon_energy, "HE Photon Time (s)": photon_time, "RA": ra, "DEC": dec,
+            "File": filename}
 
 
 def extract_lat_records(archive_dir: Path) -> pd.DataFrame:
@@ -226,14 +185,9 @@ def _replace_directory(source: Path, destination: Path) -> None:
         shutil.rmtree(backup)
 
 
-def refresh_gcn_lat_data(
-    *,
-    archive_url: str = DEFAULT_ARCHIVE_URL,
-    archive_tar_path: Path = DEFAULT_ARCHIVE_TAR,
-    archive_dir: Path = DEFAULT_ARCHIVE_DIR,
-    output_csv: Path = DEFAULT_OUTPUT_CSV,
-    downloader: Callable[[str, Path], None] = _download,
-) -> LatGcnRefreshResult:
+def refresh_gcn_lat_data(*, archive_url: str = DEFAULT_ARCHIVE_URL, archive_tar_path: Path = DEFAULT_ARCHIVE_TAR,
+                         archive_dir: Path = DEFAULT_ARCHIVE_DIR, output_csv: Path = DEFAULT_OUTPUT_CSV,
+                         downloader: Callable[[str, Path], None] = _download) -> LatGcnRefreshResult:
     archive_tar_path = Path(archive_tar_path).expanduser()
     archive_dir = Path(archive_dir).expanduser()
     output_csv = Path(output_csv).expanduser()
@@ -265,11 +219,7 @@ def add_extract_arguments(parser) -> None:
 
 
 def cli_main_from_args(args) -> LatGcnRefreshResult:
-    result = refresh_gcn_lat_data(
-        archive_url=args.archive_url,
-        archive_tar_path=Path(args.archive_tar),
-        archive_dir=Path(args.archive_dir),
-        output_csv=Path(args.output_csv),
-    )
+    result = refresh_gcn_lat_data(archive_url=args.archive_url, archive_tar_path=Path(args.archive_tar),
+                                  archive_dir=Path(args.archive_dir), output_csv=Path(args.output_csv))
     print(f"GCN LAT 数据更新完成：{result.record_count} 条，输出 {result.output_csv}")
     return result

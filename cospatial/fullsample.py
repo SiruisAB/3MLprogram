@@ -58,10 +58,8 @@ SIGMA_SB = theory01.SIGMA_SB
 KEV_TO_K = theory01.KEV_TO_K
 KEV_TO_ERG = theory01.KEV_TO_ERG
 
-Z_SUPPLEMENT = {
-    "bn221009553": (0.151, "GCN/afterglow_spectroscopic"),
-    "bn231129799": (0.500, "PSEUDO_Z_EXCLUDED_FROM_QUANTITATIVE"),
-}
+Z_SUPPLEMENT = {"bn221009553": (0.151, "GCN/afterglow_spectroscopic"),
+                "bn231129799": (0.500, "PSEUDO_Z_EXCLUDED_FROM_QUANTITATIVE")}
 
 
 def dL_cm(z: float) -> float:
@@ -134,14 +132,8 @@ def get_gbm_trigtime(bnname: str) -> Optional[float]:
         return float(t) if t is not None and np.isfinite(float(t)) else None
 
 
-def extract_prompt_lat_photons(
-    bnname: str,
-    ra: float,
-    dec: float,
-    meta: dict,
-    gbm_trigtime: Optional[float],
-    bti_windows: Optional[List[Tuple[float, float]]] = None,
-) -> dict:
+def extract_prompt_lat_photons(bnname: str, ra: float, dec: float, meta: dict, gbm_trigtime: Optional[float],
+                               bti_windows: Optional[List[Tuple[float, float]]] = None) -> dict:
     """
     Extract prompt-window LAT FT1 photons aligned rigorously via TRIGTIME (or GBM_TRIGTIME),
     strictly clipped to [t0_meta, t1_meta) and outside BTI windows.
@@ -152,17 +144,11 @@ def extract_prompt_lat_photons(
     t0_meta = float(meta.get("t0", 0.0))
     t1_meta = float(meta.get("t1", 0.0))
 
-    out = {
-        "n_lat_roi_raw": 0, "n_lat_roi_win": 0, "n_lat_psf": 0, "n_gev_psf": 0,
-        "e_max_roi_mev": np.nan, "t_emax_roi_s": np.nan,
-        "e_max_psf_mev": np.nan, "t_emax_psf_s": np.nan,
-        "t_lat_first_s": np.nan, "tstart_minus_trig_t0": np.nan,
-        "lat_bkg_outer_cnts": 0, "lat_bkg_psf_scaled": np.nan,
-        "lat_times_psf": np.array([]), "lat_energies_psf": np.array([]),
-        "time_ref_status": "NO_LAT_FILE",
-        "has_gti_hdu": False,
-        "prob_method": "PSF95_ANGULAR_CUT_ONLY_NOT_GTSRCPROB",
-    }
+    out = {"n_lat_roi_raw": 0, "n_lat_roi_win": 0, "n_lat_psf": 0, "n_gev_psf": 0,
+           "e_max_roi_mev": np.nan, "t_emax_roi_s": np.nan, "e_max_psf_mev": np.nan, "t_emax_psf_s": np.nan,
+           "t_lat_first_s": np.nan, "tstart_minus_trig_t0": np.nan, "lat_bkg_outer_cnts": 0, "lat_bkg_psf_scaled": np.nan,
+           "lat_times_psf": np.array([]), "lat_energies_psf": np.array([]), "time_ref_status": "NO_LAT_FILE",
+           "has_gti_hdu": False, "prob_method": "PSF95_ANGULAR_CUT_ONLY_NOT_GTSRCPROB"}
     if not fits_list:
         return out
 
@@ -256,12 +242,8 @@ def extract_prompt_lat_photons(
     return out
 
 
-def compute_gbm_mvt_and_lc(
-    bnname: str,
-    bkg_str: str,
-    meta: dict,
-    bti_windows: Optional[List[Tuple[float, float]]] = None,
-) -> dict:
+def compute_gbm_mvt_and_lc(bnname: str, bkg_str: str, meta: dict,
+                           bti_windows: Optional[List[Tuple[float, float]]] = None) -> dict:
     gbm_dir = ROOT / "GBM_data" / bnname
     t0 = float(meta.get("t0", 0.0))
     t1 = float(meta.get("t1", 10.0))
@@ -356,11 +338,8 @@ def compute_gbm_mvt_and_lc(
     imax = int(np.argmax(snr_bins))
     peak_det = bool(snr_bins[imax] >= 3.0)
     t_peak = float(ctrs[imax]) if peak_det else np.nan
-    return {
-        "t_gbm_peak_s": t_peak, "gbm_peak_detected": peak_det,
-        "dt_mvt_s": mvt_val, "dt_mvt_status": mvt_status,
-        "gbm_edges": edges, "gbm_net": rates,
-    }
+    return {"t_gbm_peak_s": t_peak, "gbm_peak_detected": peak_det, "dt_mvt_s": mvt_val, "dt_mvt_status": mvt_status,
+            "gbm_edges": edges, "gbm_net": rates}
 
 
 def discrete_ccf_and_lag_with_err(
@@ -417,11 +396,9 @@ def load_lat_pha_rsp(bnname: str) -> Optional[dict]:
                 drm[i, c0:c0 + cl] = mv[ptr:ptr + cl]
                 ptr += cl
         elo, ehi = mat["ENERG_LO"].astype(float), mat["ENERG_HI"].astype(float)
-        return {
-            "elo": elo, "ehi": ehi, "emid": np.sqrt(elo * ehi), "de": ehi - elo,
-            "drm": drm, "emin_ch": eb["E_MIN"].astype(float), "emax_ch": eb["E_MAX"].astype(float),
-            "expo": expo, "obs": obs,
-        }
+        return {"elo": elo, "ehi": ehi, "emid": np.sqrt(elo * ehi), "de": ehi - elo,
+                "drm": drm, "emin_ch": eb["E_MIN"].astype(float), "emax_ch": eb["E_MAX"].astype(float),
+                "expo": expo, "obs": obs}
 
 
 def fit_prompt_lat_powerlaw_cstat(lat_rsp: dict) -> Tuple[float, float, float]:
@@ -514,11 +491,8 @@ def compute_real_posterior_peer07(bnname: str, z: float, dl: float, model_name: 
             gph_arr.append(gp); rph_arr.append(rp); r0_arr.append(r0); rph_rs_arr.append(rp / (gp * r0))
             fbb_arr.append(fbb_i)
 
-    res = {
-        "ftot_8_40MeV_med": float(np.median(ftot_arr)),
-        "beta_samples_med": float(np.median(beta_arr)),
-        "beta_samples_err": float(0.5 * (np.percentile(beta_arr, 84) - np.percentile(beta_arr, 16))),
-    }
+    res = {"ftot_8_40MeV_med": float(np.median(ftot_arr)), "beta_samples_med": float(np.median(beta_arr)),
+           "beta_samples_err": float(0.5 * (np.percentile(beta_arr, 84) - np.percentile(beta_arr, 16)))}
     if ggg1_arr:
         res["Gamma_gg1_samples_med"] = float(np.median(ggg1_arr))
         res["Gamma_gg1_samples_16"] = float(np.percentile(ggg1_arr, 16))
@@ -609,8 +583,7 @@ def main(out_dir: Optional[Path] = None, root: Optional[Path] = None, data_root:
         g_lat_ext = float(lat_ext.loc[bn, "Pindex"]) if bn in lat_ext.index else np.nan
 
         rec = {
-            "bnname": bn, "bti_affected": bti_affected, "z": z, "z_status": z_status,
-            "t0": t0, "t1": t1, "duration": t1 - t0,
+            "bnname": bn, "bti_affected": bti_affected, "z": z, "z_status": z_status, "t0": t0, "t1": t1, "duration": t1 - t0,
             "in_2FLGC": bn in flgc_idx.index,
             "lat_ts_2flgc": float(flgc_idx.loc[bn, "like_lat_ts"]) if bn in flgc_idx.index else np.nan,
             "lat_time_ref": lat_info["time_ref_status"], "tstart_minus_trig_t0": lat_info["tstart_minus_trig_t0"],

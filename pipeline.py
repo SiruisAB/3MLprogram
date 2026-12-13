@@ -12,15 +12,8 @@ from .config import GRBRunOverrides
 from .session import session
 
 
-def main(
-    target_grbs=None,
-    analysis_mode=None,
-    result_root=None,
-    summary_csv_name=None,
-    session_log: bool = False,
-    fixed_num_time_bins=None,
-    run_overrides: Optional[GRBRunOverrides] = None,
-):
+def main(target_grbs=None, analysis_mode=None, result_root=None, summary_csv_name=None, session_log: bool = False,
+         fixed_num_time_bins=None, run_overrides: Optional[GRBRunOverrides] = None):
     from .project import run_single_analysis
 
     owned_log_handle = None
@@ -31,14 +24,9 @@ def main(
         session.log_file_handle = owned_log_handle
 
     try:
-        return run_single_analysis(
-            target_grbs=target_grbs,
-            analysis_mode=analysis_mode,
-            result_root=result_root,
-            summary_csv_name=summary_csv_name,
-            fixed_num_time_bins=fixed_num_time_bins,
-            run_overrides=run_overrides,
-        )
+        return run_single_analysis(target_grbs=target_grbs, analysis_mode=analysis_mode, result_root=result_root,
+                                   summary_csv_name=summary_csv_name, fixed_num_time_bins=fixed_num_time_bins,
+                                   run_overrides=run_overrides)
     finally:
         if owned_log_handle is not None:
             owned_log_handle.close()
@@ -187,15 +175,13 @@ def cli_main(argv=None):
             except Exception as exc:
                 print(f"[MISSING] {m}: {exc}")
         return 0
-    overrides = GRBRunOverrides(
-        lat_three_ml_full=True if args.lat_extended_three_ml else None,
-        plot_joint_lightcurve=args.plot_joint_lightcurve,
-        models=tuple(args.models) if getattr(args, "models", None) else None,
-        model_fit_timeout_s=getattr(args, "model_timeout_s", None),
-        effective_area_correction=getattr(args, "effective_area_correction", None),
-        effective_area_prior=getattr(args, "effective_area_prior", None),
-        effective_area_sigma=getattr(args, "effective_area_sigma", None),
-    )
+    overrides = GRBRunOverrides(lat_three_ml_full=True if args.lat_extended_three_ml else None,
+                                plot_joint_lightcurve=args.plot_joint_lightcurve,
+                                models=tuple(args.models) if getattr(args, "models", None) else None,
+                                model_fit_timeout_s=getattr(args, "model_timeout_s", None),
+                                effective_area_correction=getattr(args, "effective_area_correction", None),
+                                effective_area_prior=getattr(args, "effective_area_prior", None),
+                                effective_area_sigma=getattr(args, "effective_area_sigma", None))
     if args.show_config or args.dry_run:
         from .config import GRBProjectConfig
         from .project import _default_model_list
@@ -211,23 +197,14 @@ def cli_main(argv=None):
         if args.show_config:
             print(cfg)
         else:
-            print({
-                "grbs": args.grbs, "analysis_mode": cfg.analysis_mode, "models": cfg.models,
-                "result_root": cfg.result_root, "model_fit_timeout_s": cfg.model_fit_timeout_s,
-                "effective_area_correction": cfg.effective_area_correction,
-                "effective_area_prior": cfg.effective_area_prior,
-                "effective_area_sigma": cfg.effective_area_sigma,
-            })
+            print({"grbs": args.grbs, "analysis_mode": cfg.analysis_mode, "models": cfg.models,
+                  "result_root": cfg.result_root, "model_fit_timeout_s": cfg.model_fit_timeout_s,
+                  "effective_area_correction": cfg.effective_area_correction, "effective_area_prior": cfg.effective_area_prior,
+                  "effective_area_sigma": cfg.effective_area_sigma})
         return 0
 
     if overrides.is_empty():
         overrides = None
-    return main(
-        target_grbs=args.grbs,
-        analysis_mode=args.analysis_mode,
-        result_root=args.result_root,
-        summary_csv_name=args.summary_csv_name,
-        session_log=args.session_log,
-        fixed_num_time_bins=args.fixed_num_time_bins,
-        run_overrides=overrides,
-    )
+    return main(target_grbs=args.grbs, analysis_mode=args.analysis_mode, result_root=args.result_root,
+                summary_csv_name=args.summary_csv_name, session_log=args.session_log,
+                fixed_num_time_bins=args.fixed_num_time_bins, run_overrides=overrides)

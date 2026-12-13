@@ -29,29 +29,15 @@ from .runtime_env import ensure_analysis_runtime
 from .session import session
 from .logging_utils import log
 from .interactive_lightcurves import interactive_lightcurve_path, write_interactive_lightcurve_html
-from .publication_style import (
-    AXES_LINEWIDTH,
-    LIGHTCURVE_ANNOTATION_SIZE,
-    LIGHTCURVE_AXIS_LABEL_SIZE,
-    LIGHTCURVE_FIGSIZE,
-    LIGHTCURVE_TICK_LABEL_SIZE,
-    RASTER_DPI,
-    configure_publication_matplotlib,
-    save_publication_figure,
-    style_lightcurve_axes,
-)
+from .publication_style import (AXES_LINEWIDTH, LIGHTCURVE_ANNOTATION_SIZE, LIGHTCURVE_AXIS_LABEL_SIZE, LIGHTCURVE_FIGSIZE,
+                                LIGHTCURVE_TICK_LABEL_SIZE, RASTER_DPI, configure_publication_matplotlib,
+                                save_publication_figure, style_lightcurve_axes)
 
 configure_publication_matplotlib()
 
 SPECIAL_BURSTS_YAML = Path(__file__).with_name("special_bursts.yaml")
 
-TITLE_BOX = dict(
-    boxstyle="round,pad=0.35",
-    facecolor="white",
-    edgecolor="0.55",
-    linewidth=0.75,
-    alpha=0.95,
-)
+TITLE_BOX = dict(boxstyle="round,pad=0.35", facecolor="white", edgecolor="0.55", linewidth=0.75, alpha=0.95)
 PANEL_TITLE_Y = 0.88
 
 PAPER_DETECTOR_STYLES = {
@@ -89,9 +75,7 @@ def _parse_source_interval_pair(interval: str) -> Optional[Tuple[float, float]]:
 
 
 def resolve_spectral_time_bins_for_lightcurve(
-    bnname: str,
-    active_interval: str,
-    spectral_time_bins: Optional[Sequence[Union[np.ndarray, Sequence[float]]]] = None,
+    bnname: str, active_interval: str, spectral_time_bins: Optional[Sequence[Union[np.ndarray, Sequence[float]]]] = None,
     fixed_num_time_bins: Optional[int] = None,
 ) -> Optional[List[np.ndarray]]:
     """
@@ -119,12 +103,7 @@ def resolve_spectral_time_bins_for_lightcurve(
     from .gbm_core import _build_time_bins_list
 
     t0, t1 = parsed
-    tb_list, _, _ = _build_time_bins_list(
-        bnname,
-        t0,
-        t1,
-        fixed_num_time_bins=fixed_num_time_bins,
-    )
+    tb_list, _, _ = _build_time_bins_list(bnname, t0, t1, fixed_num_time_bins=fixed_num_time_bins)
     if len(flatten_spectral_time_segments(tb_list)) < 2:
         return None
     return tb_list
@@ -146,16 +125,8 @@ def detectors_for_lightcurve(dets: Sequence[str]) -> Tuple[Tuple[str, str], str]
     从 :func:`select_gbm_detectors` / ``gbm_selector`` 返回的探测器列表中取前两个 NaI
     与一个 BGO（小写 id）。若仅有一个 NaI，则两个槽位使用同一探测器（平均率退化为单探头曲线）。
     """
-    nais = [
-        str(d).strip().lower()
-        for d in dets
-        if str(d).strip().lower().startswith("n")
-    ]
-    bgos = [
-        str(d).strip().lower()
-        for d in dets
-        if str(d).strip().lower().startswith("b")
-    ]
+    nais = [str(d).strip().lower() for d in dets if str(d).strip().lower().startswith("n")]
+    bgos = [str(d).strip().lower() for d in dets if str(d).strip().lower().startswith("b")]
     if not nais:
         raise ValueError("探测器列表中无 NaI（n*）")
     if not bgos:
@@ -238,11 +209,8 @@ def read_activity_interval_from_catalog(bnname: str, catalog_xls: Optional[str] 
     return t0, t95
 
 
-def resolve_lightcurve_display_window(
-    active_interval: str,
-    pad_before_s: float = 1.0,
-    pad_after_s: Optional[float] = None,
-) -> Optional[Tuple[float, float]]:
+def resolve_lightcurve_display_window(active_interval: str, pad_before_s: float = 1.0,
+                                      pad_after_s: Optional[float] = None) -> Optional[Tuple[float, float]]:
     """把 active interval 转成更适合出图的观测窗口。"""
     parsed = _parse_source_interval_pair(active_interval)
     if parsed is None:
@@ -261,9 +229,7 @@ def resolve_gbm_tte_rsp(grb_dir: Union[str, Path], det: str) -> Tuple[Path, Path
     """在暴目录下匹配 ``glg_tte_{det}_*.fit`` 与 ``glg_cspec_{det}_*.rsp2``。"""
     d = Path(grb_dir)
     ttes = sorted(d.glob(f"glg_tte_{det}_*.fit"))
-    rsps = sorted(d.glob(f"glg_cspec_{det}_*.rsp2")) or sorted(
-        d.glob(f"glg_cspec_{det}_*.rsp")
-    )
+    rsps = sorted(d.glob(f"glg_cspec_{det}_*.rsp2")) or sorted(d.glob(f"glg_cspec_{det}_*.rsp"))
     if not ttes:
         raise FileNotFoundError(f"{d}: 未找到 glg_tte_{det}_*.fit")
     if not rsps:
@@ -290,20 +256,14 @@ def discover_lat_prob_fit_files(result_bn_dir: Union[str, Path]) -> List[Path]:
     return sorted(d.glob("interval*/gll_ft1_tr_bn*_v00_filt_prob.fit"))
 
 
-def load_lat_ft1_prob_events(
-    prob_files: Sequence[Union[str, Path]],
-    trigger_met: float,
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+def load_lat_ft1_prob_events(prob_files: Sequence[Union[str, Path]],
+                             trigger_met: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
     从 ``filt_prob.fit`` 的 EVENTS 读取相对触发时间 [s]、能量 [MeV]、GRB 概率列（与
     ``lat_extended_three_ml`` 中 ``events["GRB"]`` 一致）。
     """
     if not prob_files:
-        return (
-            np.array([], dtype=float),
-            np.array([], dtype=float),
-            np.array([], dtype=float),
-        )
+        return (np.array([], dtype=float), np.array([], dtype=float), np.array([], dtype=float))
     rel_list: List[np.ndarray] = []
     en_list: List[np.ndarray] = []
     pr_list: List[np.ndarray] = []
@@ -314,16 +274,10 @@ def load_lat_ft1_prob_events(
         rel_list.append(np.asarray(events["TIME"], dtype=float) - tm)
         en_list.append(np.asarray(events["ENERGY"], dtype=float))
         pr_list.append(np.asarray(events["GRB"], dtype=float))
-    return (
-        np.concatenate(rel_list),
-        np.concatenate(en_list),
-        np.concatenate(pr_list),
-    )
+    return (np.concatenate(rel_list), np.concatenate(en_list), np.concatenate(pr_list))
 
 
-def flatten_spectral_time_segments(
-    time_bins_list: Sequence[Union[np.ndarray, Sequence[float]]],
-) -> List[Tuple[float, float]]:
+def flatten_spectral_time_segments(time_bins_list: Sequence[Union[np.ndarray, Sequence[float]]]) -> List[Tuple[float, float]]:
     """将 ``_build_time_bins_list`` 的边序列列表展平为若干 ``(tstart, tstop)``。"""
     segments: List[Tuple[float, float]] = []
     for tb in time_bins_list:
@@ -344,10 +298,7 @@ def _spectral_bin_label(index: int) -> str:
     return str(index + 1)
 
 
-def _subtract_bti_intervals(
-    intervals: np.ndarray,
-    bti_intervals: Optional[Sequence[Tuple[float, float]]],
-) -> np.ndarray:
+def _subtract_bti_intervals(intervals: np.ndarray, bti_intervals: Optional[Sequence[Tuple[float, float]]]) -> np.ndarray:
     """从高亮源区间中减去 BTI 时段，避免 BTI 区间下方被涂成有效源区的浅绿色。"""
     if not bti_intervals:
         return intervals
@@ -415,30 +366,13 @@ def annotate_spectral_time_bins(
     boundaries = sorted({t for t0, t1 in segments for t in (t0, t1)})
     for ax in ax_list:
         for t in boundaries:
-            ax.axvline(
-                t,
-                color=line_color,
-                ls=line_style,
-                lw=line_width,
-                alpha=line_alpha,
-                zorder=4,
-            )
+            ax.axvline(t, color=line_color, ls=line_style, lw=line_width, alpha=line_alpha, zorder=4)
         for idx, (t0, t1) in enumerate(segments):
             xm = 0.5 * (t0 + t1)
             y_use = _segment_label_y(ax, xm, label_y_axes)
-            ax.text(
-                xm,
-                y_use,
-                _spectral_bin_label(idx),
-                transform=ax.get_xaxis_transform(),
-                ha="center",
-                va="top",
-                fontsize=LIGHTCURVE_ANNOTATION_SIZE,
-                color=label_color,
-                bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.78),
-                zorder=5,
-                clip_on=True,
-            )
+            ax.text(xm, y_use, _spectral_bin_label(idx), transform=ax.get_xaxis_transform(), ha="center", va="top",
+                    fontsize=LIGHTCURVE_ANNOTATION_SIZE, color=label_color,
+                    bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.78), zorder=5, clip_on=True)
     return len(segments)
 
 
@@ -469,14 +403,7 @@ def shade_active_interval(
     sel_draw = _subtract_bti_intervals(sel, exclude_intervals)
     for ax in ax_list:
         for t0, t1 in sel_draw:
-            ax.axvspan(
-                t0,
-                t1,
-                facecolor=face,
-                edgecolor="none",
-                alpha=alpha,
-                zorder=-200,
-            )
+            ax.axvspan(t0, t1, facecolor=face, edgecolor="none", alpha=alpha, zorder=-200)
             ax.axvline(t0, color=line, ls="--", lw=0.9, alpha=0.75, zorder=-199)
             ax.axvline(t1, color=line, ls="--", lw=0.9, alpha=0.75, zorder=-199)
     return sel
@@ -536,15 +463,7 @@ def shade_bti_intervals(
         if not (np.isfinite(b0) and np.isfinite(b1) and b1 > b0):
             continue
         for ax_idx, ax in enumerate(ax_list):
-            ax.axvspan(
-                b0,
-                b1,
-                facecolor=face,
-                edgecolor=edge,
-                hatch="///",
-                alpha=alpha,
-                zorder=2,
-            )
+            ax.axvspan(b0, b1, facecolor=face, edgecolor=edge, hatch="///", alpha=alpha, zorder=2)
             ax.axvline(b0, color=edge, lw=0.8, ls="--", alpha=0.85, zorder=3)
             ax.axvline(b1, color=edge, lw=0.8, ls="--", alpha=0.85, zorder=3)
             if ax_idx == 0:
@@ -593,31 +512,14 @@ def shade_time_segments(
         label = _special_segment_label(visible_idx, seg)
         visible_idx += 1
         for ax in ax_list:
-            ax.axvspan(
-                t0,
-                t1,
-                facecolor=line_color,
-                edgecolor="none",
-                alpha=0.10,
-                zorder=2,
-            )
+            ax.axvspan(t0, t1, facecolor=line_color, edgecolor="none", alpha=0.10, zorder=2)
             ax.axvline(t0, color=line_color, lw=line_width, ls=":", alpha=0.95, zorder=3)
             ax.axvline(t1, color=line_color, lw=line_width, ls=":", alpha=0.95, zorder=3)
             xm = 0.5 * (t0 + t1)
             y_use = _segment_label_y(ax, xm, label_y_axes)
-            ax.text(
-                xm,
-                y_use,
-                label,
-                transform=ax.get_xaxis_transform(),
-                ha="center",
-                va="top",
-                fontsize=LIGHTCURVE_ANNOTATION_SIZE,
-                color=line_color,
-                bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.78),
-                zorder=6,
-                clip_on=True,
-            )
+            ax.text(xm, y_use, label, transform=ax.get_xaxis_transform(), ha="center", va="top",
+                    fontsize=LIGHTCURVE_ANNOTATION_SIZE, color=line_color,
+                    bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.78), zorder=6, clip_on=True)
         count += 1
     return count
 
@@ -643,22 +545,13 @@ def _resolve_echan(el, use_echans_start: int, use_echans_stop: int) -> Tuple[int
     return es, ee
 
 
-def lightcurve_rate(
-    tsb: TimeSeriesBuilder,
-    start: float,
-    stop: float,
-    dt: float,
-    use_echans_start: int,
-    use_echans_stop: int,
-):
+def lightcurve_rate(tsb: TimeSeriesBuilder, start: float, stop: float, dt: float, use_echans_start: int, use_echans_stop: int):
     """与 EventList 线性分箱一致：返回 time_bins, rate, bkg_rate 或 ``bkg_rate is None``。"""
     el = tsb.time_series
     es, ee = _resolve_echan(el, use_echans_start, use_echans_stop)
     echan_bins = np.arange(es, ee + 2, 1) - 0.5
     bins = np.arange(start, stop + dt, dt)
-    cnts, bins_arr, _ = np.histogram2d(
-        el.arrival_times, el.measurement, bins=(bins, echan_bins)
-    )
+    cnts, bins_arr, _ = np.histogram2d(el.arrival_times, el.measurement, bins=(bins, echan_bins))
     cnts = np.sum(cnts, axis=1)
     time_bins = np.column_stack((bins_arr[:-1], bins_arr[1:]))
     width = np.array([el.exposure_over_interval(t0, t1) for t0, t1 in time_bins])
@@ -672,24 +565,14 @@ def lightcurve_rate(
     return time_bins, rate, bkg
 
 
-def plot_mean_lightcurve_on_ax(
-    tsb_list,
-    ax,
-    start: float,
-    stop: float,
-    dt: float,
-    use_echans_start: int,
-    use_echans_stop: int,
-    title: str = "",
-) -> Dict[str, Any]:
+def plot_mean_lightcurve_on_ax(tsb_list, ax, start: float, stop: float, dt: float, use_echans_start: int, use_echans_stop: int,
+                               title: str = "") -> Dict[str, Any]:
     """多探头平均率；本底选中时段 step 填充；需在图外另行 ``shade_active_interval``。"""
     rates = []
     bkgs = []
     time_bins = None
     for tsb in tsb_list:
-        tb, r, bkg = lightcurve_rate(
-            tsb, start, stop, dt, use_echans_start, use_echans_stop
-        )
+        tb, r, bkg = lightcurve_rate(tsb, start, stop, dt, use_echans_start, use_echans_stop)
         if time_bins is None:
             time_bins = tb
         elif not np.allclose(tb, time_bins):
@@ -715,103 +598,46 @@ def plot_mean_lightcurve_on_ax(
         np.round(bkg_selections, decimals=4, out=bkg_selections)
         masks_b = []
         for tmin, tmax in bkg_selections:
-            masks_b.append(
-                np.logical_and(time_bins[:, 0] >= tmin, time_bins[:, 1] <= tmax)
-            )
+            masks_b.append(np.logical_and(time_bins[:, 0] >= tmin, time_bins[:, 1] <= tmax))
         if masks_b:
             if len(masks_b) > 1:
                 for mk in masks_b[1:]:
-                    step_plot(
-                        time_bins[mk],
-                        mean_rate[mk],
-                        ax,
-                        color=bkg_sel_color,
-                        fill=True,
-                        alpha=0.4,
-                        fill_min=bottom,
-                        zorder=-30,
-                    )
-            step_plot(
-                time_bins[masks_b[0]],
-                mean_rate[masks_b[0]],
-                ax,
-                color=bkg_sel_color,
-                fill=True,
-                alpha=0.4,
-                fill_min=bottom,
-                label="Bkg. Selections",
-                zorder=-30,
-            )
+                    step_plot(time_bins[mk], mean_rate[mk], ax, color=bkg_sel_color, fill=True, alpha=0.4, fill_min=bottom,
+                              zorder=-30)
+            step_plot(time_bins[masks_b[0]], mean_rate[masks_b[0]], ax, color=bkg_sel_color, fill=True, alpha=0.4,
+                      fill_min=bottom, label="Bkg. Selections", zorder=-30)
 
     if all(b is not None for b in bkgs):
-        ax.plot(
-            np.mean(time_bins, axis=1),
-            np.mean(np.stack(bkgs, axis=0), axis=0),
-            color=bkg_line_color,
-            lw=1.0,
-            label="Background",
-        )
+        ax.plot(np.mean(time_bins, axis=1), np.mean(np.stack(bkgs, axis=0), axis=0), color=bkg_line_color, lw=1.0,
+                label="Background")
 
     ax.set_ylabel("Rate (cnts/s)")
-    ax.text(
-        0.98,
-        PANEL_TITLE_Y,
-        title,
-        transform=ax.transAxes,
-        ha="right",
-        va="top",
-        fontsize=LIGHTCURVE_ANNOTATION_SIZE,
-        bbox=TITLE_BOX,
-    )
+    ax.text(0.98, PANEL_TITLE_Y, title, transform=ax.transAxes, ha="right", va="top", fontsize=LIGHTCURVE_ANNOTATION_SIZE,
+            bbox=TITLE_BOX)
     style_lightcurve_axes(ax, show_all_spines=True)
     ax.set_xlim(float(start), float(stop))
-    w0 = np.array(
-        [tsb_list[0].time_series.exposure_over_interval(t0, t1) for t0, t1 in time_bins]
-    )
+    w0 = np.array([tsb_list[0].time_series.exposure_over_interval(t0, t1) for t0, t1 in time_bins])
     m = w0 > 0
     if np.any(m):
         mr = mean_rate[m]
         ax.set_ylim(max(0, float(mr.min()) * 0.9), float(mr.max()) * 1.15)
     mean_background = np.mean(np.stack(bkgs, axis=0), axis=0) if all(b is not None for b in bkgs) else None
-    return {
-        "title": str(title),
-        "time": np.mean(time_bins, axis=1),
-        "rate": mean_rate,
-        "background": mean_background,
-    }
+    return {"title": str(title), "time": np.mean(time_bins, axis=1), "rate": mean_rate, "background": mean_background}
 
 
 def plot_gbm_lat_lightcurve_figure(
-    bnname: str,
-    *,
-    grb_name: Optional[str] = None,
-    trigger_met: Optional[float] = None,
-    data_dir: Optional[str] = None,
-    lat_prob_bn_dir: Optional[Union[str, Path]] = None,
-    lat_prob_threshold: float = 0.9,
-    gbm_start: Optional[float] = None,
-    gbm_stop: Optional[float] = None,
-    gbm_dt: float = 0.1,
-    lat_bin_s: float = 0.2,
-    lat_emin_mev: float = 100.0,
-    nai_detector_ids: Optional[Tuple[str, str]] = None,
-    bgo_detector_id: Optional[str] = None,
-    active_interval: str = "0.1-8",
-    background_intervals: Sequence[str] = ("-24--5", "350-400"),
-    background_unbinned: bool = False,
+    bnname: str, *, grb_name: Optional[str] = None, trigger_met: Optional[float] = None, data_dir: Optional[str] = None,
+    lat_prob_bn_dir: Optional[Union[str, Path]] = None, lat_prob_threshold: float = 0.9, gbm_start: Optional[float] = None,
+    gbm_stop: Optional[float] = None, gbm_dt: float = 0.1, lat_bin_s: float = 0.2, lat_emin_mev: float = 100.0,
+    nai_detector_ids: Optional[Tuple[str, str]] = None, bgo_detector_id: Optional[str] = None, active_interval: str = "0.1-8",
+    background_intervals: Sequence[str] = ("-24--5", "350-400"), background_unbinned: bool = False,
     bands_kev: Sequence[Tuple[float, float]] = ((8.0, 50.0), (50.0, 300.0)),
-    nai_bands_kev: Optional[Sequence[Tuple[float, float]]] = None,
-    display_window_pad_before_s: float = 1.0,
-    display_window_pad_after_s: Optional[float] = 1.0,
-    bgo_band_kev: Tuple[float, float] = (300.0, 38000.0),
-    band_titles: Optional[Sequence[str]] = None,
-    out_path: Optional[Union[str, Path]] = None,
-    figure_size: Optional[Tuple[float, float]] = None,
-    dpi: int = RASTER_DPI,
-    include_lat: bool = True,
+    nai_bands_kev: Optional[Sequence[Tuple[float, float]]] = None, display_window_pad_before_s: float = 1.0,
+    display_window_pad_after_s: Optional[float] = 1.0, bgo_band_kev: Tuple[float, float] = (300.0, 38000.0),
+    band_titles: Optional[Sequence[str]] = None, out_path: Optional[Union[str, Path]] = None,
+    figure_size: Optional[Tuple[float, float]] = None, dpi: int = RASTER_DPI, include_lat: bool = True,
     spectral_time_bins: Optional[Sequence[Union[np.ndarray, Sequence[float]]]] = None,
-    special_time_segments: Optional[Sequence[dict]] = None,
-    fixed_num_time_bins: Optional[int] = None,
+    special_time_segments: Optional[Sequence[dict]] = None, fixed_num_time_bins: Optional[int] = None,
     bti_intervals: Optional[Sequence[Tuple[float, float]]] = None,
 ) -> Figure:
     """
@@ -858,9 +684,7 @@ def plot_gbm_lat_lightcurve_figure(
     # 允许 web/CLI 调用方传入 None，使用与界面默认值一致的兜底范围。
     if gbm_start is None or gbm_stop is None:
         display_window = resolve_lightcurve_display_window(
-            active_interval,
-            display_window_pad_before_s,
-            display_window_pad_after_s,
+            active_interval, display_window_pad_before_s, display_window_pad_after_s,
         )
         if display_window is not None:
             display_start, display_stop = display_window
@@ -921,31 +745,20 @@ def plot_gbm_lat_lightcurve_figure(
         )
         prob_files = discover_lat_prob_fit_files(prob_base)
         if prob_files:
-            lat_time_rel, lat_energy_mev, lat_prob = load_lat_ft1_prob_events(
-                prob_files, float(trigger_met)
-            )
+            lat_time_rel, lat_energy_mev, lat_prob = load_lat_ft1_prob_events(prob_files, float(trigger_met))
             lat_show_panel = True
         else:
-            log(
-                f"{bnname}: 光变 LAT 子图跳过（未在 {prob_base} 找到 "
-                "interval*/gll_ft1_tr_bn*_v00_filt_prob.fit；请先跑 LAT Extended 流水线）"
-            )
+            log(f"{bnname}: 光变 LAT 子图跳过（未在 {prob_base} 找到 " "interval*/gll_ft1_tr_bn*_v00_filt_prob.fit；请先跑 LAT Extended 流水线）")
 
     ref_tte, _ = resolve_gbm_tte_rsp(grb_dir, nai_detector_ids[0])
 
     builders: List[TimeSeriesBuilder] = []
     for i, nid in enumerate(nai_detector_ids):
         tte_p, rsp_p = resolve_gbm_tte_rsp(grb_dir, nid)
-        builders.append(
-            TimeSeriesBuilder.from_gbm_tte(f"nai_{nid}", tte_file=str(tte_p), rsp_file=str(rsp_p))
-        )
+        builders.append(TimeSeriesBuilder.from_gbm_tte(f"nai_{nid}", tte_file=str(tte_p), rsp_file=str(rsp_p)))
 
     tb_bgo_tte, tb_bgo_rsp = resolve_gbm_tte_rsp(grb_dir, bgo_detector_id)
-    bgo_b = TimeSeriesBuilder.from_gbm_tte(
-        f"bgo_{bgo_detector_id}",
-        tte_file=str(tb_bgo_tte),
-        rsp_file=str(tb_bgo_rsp),
-    )
+    bgo_b = TimeSeriesBuilder.from_gbm_tte(f"bgo_{bgo_detector_id}", tte_file=str(tb_bgo_tte), rsp_file=str(tb_bgo_rsp))
 
     nai_kev_bands: Sequence[Tuple[float, float]] = (
         tuple((float(lo), float(hi)) for lo, hi in nai_bands_kev)
@@ -986,9 +799,7 @@ def plot_gbm_lat_lightcurve_figure(
         lat_e_ok = lat_energy_mev >= lat_emin_mev
         lat_plot = lat_win & lat_e_ok
 
-    titles_default = tuple(
-        f"NaI {lo:g}–{hi:g} keV" for lo, hi in nai_kev_bands
-    )
+    titles_default = tuple(f"NaI {lo:g}–{hi:g} keV" for lo, hi in nai_kev_bands)
     if band_titles is not None:
         titles_use = tuple(band_titles)
         if len(titles_use) != len(nai_kev_bands):
@@ -1001,14 +812,7 @@ def plot_gbm_lat_lightcurve_figure(
     if fig_wh is None:
         fig_wh = LIGHTCURVE_FIGSIZE if lat_show_panel else (LIGHTCURVE_FIGSIZE[0], 6.45)
 
-    fig, axes = plt.subplots(
-        n_rows,
-        1,
-        figsize=fig_wh,
-        sharex=True,
-        constrained_layout=False,
-        gridspec_kw={"hspace": 0.12},
-    )
+    fig, axes = plt.subplots(n_rows, 1, figsize=fig_wh, sharex=True, constrained_layout=False, gridspec_kw={"hspace": 0.12})
     fig.subplots_adjust(left=0.12, right=0.90, top=0.98, bottom=0.08)
     for _a in axes:
         _a.set_axisbelow(True)
@@ -1019,27 +823,13 @@ def plot_gbm_lat_lightcurve_figure(
     interactive_gbm_panels: List[Dict[str, Any]] = []
     for ax, (elo, ehi), ttl in zip(axes[:2], nai_kev_bands, titles_use):
         es, ee = kev_band_to_echan(ref_tte, elo, ehi)
-        panel_data = plot_mean_lightcurve_on_ax(
-            nai_builders,
-            ax,
-            start=gbm_start,
-            stop=gbm_stop,
-            dt=gbm_dt,
-            use_echans_start=es,
-            use_echans_stop=ee,
-            title=str(ttl),
-        )
+        panel_data = plot_mean_lightcurve_on_ax(nai_builders, ax, start=gbm_start, stop=gbm_stop, dt=gbm_dt,
+                                                use_echans_start=es, use_echans_stop=ee, title=str(ttl))
         if isinstance(panel_data, dict):
             interactive_gbm_panels.append(panel_data)
 
     bgo_panel_data = plot_mean_lightcurve_on_ax(
-        [bgo_b],
-        axes[2],
-        start=gbm_start,
-        stop=gbm_stop,
-        dt=gbm_dt,
-        use_echans_start=bgo_es,
-        use_echans_stop=bgo_ee,
+        [bgo_b], axes[2], start=gbm_start, stop=gbm_stop, dt=gbm_dt, use_echans_start=bgo_es, use_echans_stop=bgo_ee,
         title=f"BGO {bgo_detector_id} ({bgo_lo:g}–{bgo_hi:g} keV)",
     )
     if isinstance(bgo_panel_data, dict):
@@ -1047,32 +837,11 @@ def plot_gbm_lat_lightcurve_figure(
 
     if lat_show_panel and lat_time_rel is not None and lat_energy_mev is not None and lat_plot is not None:
         ax_lat = axes[3]
-        ax_lat.hist(
-            lat_time_rel[lat_plot],
-            bins=lat_bins,
-            histtype="stepfilled",
-            alpha=0.25,
-            color="C1",
-            zorder=1,
-        )
-        ax_lat.hist(
-            lat_time_rel[lat_plot],
-            bins=lat_bins,
-            histtype="step",
-            color="C1",
-            zorder=2,
-        )
+        ax_lat.hist(lat_time_rel[lat_plot], bins=lat_bins, histtype="stepfilled", alpha=0.25, color="C1", zorder=1)
+        ax_lat.hist(lat_time_rel[lat_plot], bins=lat_bins, histtype="step", color="C1", zorder=2)
         ax_lat.set_ylabel(f"LAT events / {lat_bin_s:g} s", fontsize=LIGHTCURVE_AXIS_LABEL_SIZE)
-        ax_lat.text(
-            0.98,
-            PANEL_TITLE_Y,
-            f"LAT ≥ {lat_emin_mev:g} MeV",
-            transform=ax_lat.transAxes,
-            ha="right",
-            va="top",
-            fontsize=LIGHTCURVE_ANNOTATION_SIZE,
-            bbox=TITLE_BOX,
-        )
+        ax_lat.text(0.98, PANEL_TITLE_Y, f"LAT ≥ {lat_emin_mev:g} MeV", transform=ax_lat.transAxes, ha="right", va="top",
+                    fontsize=LIGHTCURVE_ANNOTATION_SIZE, bbox=TITLE_BOX)
         style_lightcurve_axes(ax_lat, show_all_spines=True)
         ax_lat.grid(True, alpha=0.3)
 
@@ -1083,24 +852,9 @@ def plot_gbm_lat_lightcurve_figure(
         hi = p_plot >= float(lat_prob_threshold)
         lo = p_plot < float(lat_prob_threshold)
         if np.any(hi):
-            ax_e.scatter(
-                t_plot[hi],
-                e_plot[hi],
-                c="black",
-                s=12,
-                zorder=6,
-                edgecolors="none",
-            )
+            ax_e.scatter(t_plot[hi], e_plot[hi], c="black", s=12, zorder=6, edgecolors="none")
         if np.any(lo):
-            ax_e.scatter(
-                t_plot[lo],
-                e_plot[lo],
-                s=50,
-                facecolors="none",
-                edgecolors="black",
-                linewidths=1.2,
-                zorder=5,
-            )
+            ax_e.scatter(t_plot[lo], e_plot[lo], s=50, facecolors="none", edgecolors="black", linewidths=1.2, zorder=5)
         ax_e.set_yscale("log")
         if lat_emin_mev > 0:
             ax_e.set_ylim(bottom=lat_emin_mev)
@@ -1114,12 +868,7 @@ def plot_gbm_lat_lightcurve_figure(
     axes[0].set_xlim(float(gbm_start), float(gbm_stop))
     interval_for_plot = active_interval
     if bti_intervals:
-        shade_active_interval(
-            list(axes),
-            nai_builders[0],
-            active_interval=interval_for_plot,
-            exclude_intervals=bti_intervals,
-        )
+        shade_active_interval(list(axes), nai_builders[0], active_interval=interval_for_plot, exclude_intervals=bti_intervals)
     else:
         shade_active_interval(list(axes), nai_builders[0], active_interval=interval_for_plot)
     shade_time_segments(list(axes), special_time_segments)
@@ -1127,10 +876,7 @@ def plot_gbm_lat_lightcurve_figure(
         shade_bti_intervals(list(axes), bti_intervals)
 
     bins_to_annotate = resolve_spectral_time_bins_for_lightcurve(
-        bnname,
-        interval_for_plot,
-        spectral_time_bins,
-        fixed_num_time_bins=fixed_num_time_bins,
+        bnname, interval_for_plot, spectral_time_bins, fixed_num_time_bins=fixed_num_time_bins,
     )
     # 当已经绘制了 special_time_segments 时，它们本身会带分段字母标注；
     # 再叠加光谱分 bin 标注会导致 a/b/c... 重复绘制。
@@ -1142,28 +888,17 @@ def plot_gbm_lat_lightcurve_figure(
     if out_path is not None:
         save_to = out_path
     else:
-        nai_tag = "_".join(
-            f"{lo:g}-{hi:g}".replace(".", "p") for lo, hi in nai_kev_bands
-        )
+        nai_tag = "_".join(f"{lo:g}-{hi:g}".replace(".", "p") for lo, hi in nai_kev_bands)
         save_to = f"{grb_name}_lightcurve_{nai_tag}_{gbm_start:g}_{gbm_stop:g}.png"
     save_publication_figure(fig, save_to, dpi=dpi, bbox_inches="tight")
     interactive_lat_data: Optional[Dict[str, np.ndarray]] = None
     if lat_show_panel and lat_time_rel is not None and lat_energy_mev is not None and lat_prob is not None and lat_plot is not None:
         lat_counts, lat_edges = np.histogram(lat_time_rel[lat_plot], bins=lat_bins)
-        interactive_lat_data = {
-            "time": lat_time_rel[lat_plot],
-            "energy": lat_energy_mev[lat_plot],
-            "probability": lat_prob[lat_plot],
-            "bin_edges": lat_edges,
-            "counts": lat_counts,
-        }
+        interactive_lat_data = {"time": lat_time_rel[lat_plot], "energy": lat_energy_mev[lat_plot],
+                                "probability": lat_prob[lat_plot], "bin_edges": lat_edges, "counts": lat_counts}
     try:
-        write_interactive_lightcurve_html(
-            interactive_lightcurve_path(save_to),
-            gbm_panels=interactive_gbm_panels,
-            lat_data=interactive_lat_data,
-            x_range=(float(gbm_start), float(gbm_stop)),
-        )
+        write_interactive_lightcurve_html(interactive_lightcurve_path(save_to), gbm_panels=interactive_gbm_panels,
+                                          lat_data=interactive_lat_data, x_range=(float(gbm_start), float(gbm_stop)))
     except Exception as exc:  # noqa: BLE001
         log(f"{bnname}: 交互光变图生成失败，已保留 PNG: {exc}")
     plt.close(fig)

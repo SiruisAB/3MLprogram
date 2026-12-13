@@ -21,8 +21,7 @@ def _append_time_bin_info(df_summary: pd.DataFrame) -> None:
     if df_summary.empty or "bin_start_time" not in df_summary.columns:
         return
     df_summary["time_bin_identifier"] = df_summary.apply(
-        lambda row: f"{row['bnname']}_bin_{row['bin_start_time']:.2f}_{row['bin_end_time']:.2f}",
-        axis=1,
+        lambda row: f"{row['bnname']}_bin_{row['bin_start_time']:.2f}_{row['bin_end_time']:.2f}", axis=1,
     )
     df_summary["bin_relative_position"] = ((df_summary["bin_start_time"] + df_summary["bin_end_time"]) / 2.0) / df_summary["duration"]
     df_summary["bin_duration_ratio"] = df_summary["bin_duration"] / df_summary["duration"]
@@ -31,17 +30,9 @@ def _append_time_bin_info(df_summary: pd.DataFrame) -> None:
 def _compute_time_bin_analysis(df_summary: pd.DataFrame) -> List[Dict]:
     if df_summary.empty or "bin_start_time" not in df_summary.columns:
         return []
-    time_bin_analysis = (
-        df_summary.groupby(["bnname", "bin_start_time", "bin_end_time"])
-        .agg({
-            "AIC": ["mean", "std"],
-            "BIC": ["mean", "std"],
-            "log_marginal_likelihood": ["mean", "std"],
-            "Flux(erg/cm2/s)": ["mean", "std"],
-            "model": lambda x: ", ".join(x.unique()),
-        })
-        .round(4)
-    )
+    time_bin_analysis = (df_summary.groupby(["bnname", "bin_start_time", "bin_end_time"]) .agg({"AIC": ["mean", "std"],
+                         "BIC": ["mean", "std"], "log_marginal_likelihood": ["mean", "std"], "Flux(erg/cm2/s)": ["mean", "std"],
+                         "model": lambda x: ", ".join(x.unique())}) .round(4))
     time_bin_analysis.columns = ["_".join(col).strip() for col in time_bin_analysis.columns]
     time_bin_analysis.reset_index(inplace=True)
     return time_bin_analysis.to_dict("records")

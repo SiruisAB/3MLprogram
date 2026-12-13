@@ -16,37 +16,15 @@ from matplotlib.lines import Line2D
 import numpy as np
 
 try:
-    from .publication_style import (
-        ANNOTATION_SIZE,
-        AXIS_LABEL_SIZE,
-        LEGEND_SIZE,
-        MINOR_TICK_LABEL_SIZE,
-        MANUSCRIPT_SPECTRUM_WIDTH_IN,
-        SPECTRUM_PANEL_FIGSIZE,
-        TICK_LABEL_SIZE,
-        TITLE_SIZE,
-        configure_publication_matplotlib,
-        save_publication_figure,
-        normalize_plot_style,
-        source_font_size,
-        style_publication_axes,
-    )
+    from .publication_style import (ANNOTATION_SIZE, AXIS_LABEL_SIZE, LEGEND_SIZE, MINOR_TICK_LABEL_SIZE,
+                                    MANUSCRIPT_SPECTRUM_WIDTH_IN, SPECTRUM_PANEL_FIGSIZE, TICK_LABEL_SIZE, TITLE_SIZE,
+                                    configure_publication_matplotlib, save_publication_figure, normalize_plot_style,
+                                    source_font_size, style_publication_axes)
 except ImportError:  # pragma: no cover - direct script execution
-    from publication_style import (
-        ANNOTATION_SIZE,
-        AXIS_LABEL_SIZE,
-        LEGEND_SIZE,
-        MINOR_TICK_LABEL_SIZE,
-        MANUSCRIPT_SPECTRUM_WIDTH_IN,
-        SPECTRUM_PANEL_FIGSIZE,
-        TICK_LABEL_SIZE,
-        TITLE_SIZE,
-        configure_publication_matplotlib,
-        save_publication_figure,
-        normalize_plot_style,
-        source_font_size,
-        style_publication_axes,
-    )
+    from publication_style import (ANNOTATION_SIZE, AXIS_LABEL_SIZE, LEGEND_SIZE, MINOR_TICK_LABEL_SIZE,
+                                   MANUSCRIPT_SPECTRUM_WIDTH_IN, SPECTRUM_PANEL_FIGSIZE, TICK_LABEL_SIZE, TITLE_SIZE,
+                                   configure_publication_matplotlib, save_publication_figure, normalize_plot_style,
+                                   source_font_size, style_publication_axes)
 
 try:
     import spectres
@@ -59,20 +37,8 @@ except ImportError:  # pragma: no cover - optional dependency in redraw-only env
     u = None
 
 try:
-    from astromodels import (
-        Band,
-        Blackbody,
-        Cutoff_powerlaw,
-        Gaussian,
-        Log_uniform_prior,
-        Model,
-        PointSource,
-        Powerlaw,
-        Uniform_prior,
-        NonDissipativePhotosphere,
-        DoubleSmoothlyBrokenPowerlaw,
-        SmoothlyBrokenPowerLaw,
-    )
+    from astromodels import (Band, Blackbody, Cutoff_powerlaw, Gaussian, Log_uniform_prior, Model, PointSource, Powerlaw,
+                             Uniform_prior, NonDissipativePhotosphere, DoubleSmoothlyBrokenPowerlaw, SmoothlyBrokenPowerLaw)
 except ImportError:  # pragma: no cover - optional dependency in redraw-only environments
     Band = Blackbody = Cutoff_powerlaw = Gaussian = Log_uniform_prior = Model = PointSource = Powerlaw = Uniform_prior = NonDissipativePhotosphere = SmoothlyBrokenPowerLaw = None
 
@@ -86,11 +52,8 @@ try:
     # 参数硬边界与 modelbuild 保持同源，避免再抄一份 8 keV / 30 MeV / 100 GeV。
     from .modelbuild import MultiColorBlackBody, _energy_bounds_for_mode, build_model
     if os.environ.get("GRB_REFERENCE_FLUX_PRIOR", "0") == "1":
-        from .modelbuild import (
-            Blackbody as _ReferenceBlackbody,
-            DoubleSmoothlyBrokenPowerlaw as _Reference2SBPL,
-            NonDissipativePhotosphere as _ReferenceNDP,
-        )
+        from .modelbuild import (Blackbody as _ReferenceBlackbody, DoubleSmoothlyBrokenPowerlaw as _Reference2SBPL,
+                                 NonDissipativePhotosphere as _ReferenceNDP)
         Blackbody = _ReferenceBlackbody
         DoubleSmoothlyBrokenPowerlaw = _Reference2SBPL
         NonDissipativePhotosphere = _ReferenceNDP
@@ -133,35 +96,17 @@ NAI_REBIN_UPPER_BOUNDARY_KEV = 900.0
 DEFAULT_LAT_DISPLAY_BINS = 5
 LAT_UPPER_LIMIT_SIGMA = 1.645
 
-REFERENCE_SPECTRUM_FONT_PT = {
-    "axis_label_pt": 24.0,
-    "tick_label_pt": 18.0,
-    "legend_pt": 18.0,
-}
-REFERENCE_SPECTRUM_TARGET_PT = {
-    "axis_label_pt": 8.5,
-    "tick_label_pt": 8.0,
-    "legend_pt": 8.0,
-}
+REFERENCE_SPECTRUM_FONT_PT = {"axis_label_pt": 24.0, "tick_label_pt": 18.0, "legend_pt": 18.0}
+REFERENCE_SPECTRUM_TARGET_PT = {"axis_label_pt": 8.5, "tick_label_pt": 8.0, "legend_pt": 8.0}
 
 
 def _spectrum_font_size(config: dict, key: str, native_width: float) -> float:
     if config["spectrum_font_mode"] == "reference":
-        return (
-            REFERENCE_SPECTRUM_FONT_PT[key]
-            * float(config[key])
-            / REFERENCE_SPECTRUM_TARGET_PT[key]
-        )
-    return source_font_size(
-        config[key], native_width, MANUSCRIPT_SPECTRUM_WIDTH_IN
-    )
+        return (REFERENCE_SPECTRUM_FONT_PT[key] * float(config[key]) / REFERENCE_SPECTRUM_TARGET_PT[key])
+    return source_font_size(config[key], native_width, MANUSCRIPT_SPECTRUM_WIDTH_IN)
 
 
-def _build_log_rebin_axis(
-    mid_points,
-    bin_count: int,
-    trim_channels: int = 0,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def _build_log_rebin_axis(mid_points, bin_count: int, trim_channels: int = 0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     mid_points = np.asarray(mid_points, dtype=float)
     mid_points = mid_points[np.isfinite(mid_points) & (mid_points > 0)]
     if mid_points.size == 0:
@@ -184,41 +129,20 @@ def _build_log_rebin_axis(
     return centers, centers - edges[:-1], edges[1:] - centers
 
 
-def _build_nai_rebin_axis(
-    mid_points,
-    bin_count: int = NAI_REBIN_BIN_COUNT,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def _build_nai_rebin_axis(mid_points, bin_count: int = NAI_REBIN_BIN_COUNT) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Reproduce the legacy NaI display grid and fixed outer boundaries."""
     mid_points = np.asarray(mid_points, dtype=float)
-    mid_points = np.unique(
-        mid_points[np.isfinite(mid_points) & (mid_points > 0)]
-    )
+    mid_points = np.unique(mid_points[np.isfinite(mid_points) & (mid_points > 0)])
     if mid_points.size < 13:
         raise ValueError("NaI rebinning requires at least 13 valid energy channels")
 
     lower_center = float(mid_points[6])
     upper_center = float(mid_points[-6])
-    if not (
-        NAI_REBIN_LOWER_BOUNDARY_KEV < lower_center < upper_center
-        < NAI_REBIN_UPPER_BOUNDARY_KEV
-    ):
-        raise ValueError(
-            "NaI trimmed energy centers must lie inside the fixed 8-900 keV "
-            "display boundaries"
-        )
+    if not (NAI_REBIN_LOWER_BOUNDARY_KEV < lower_center < upper_center < NAI_REBIN_UPPER_BOUNDARY_KEV):
+        raise ValueError("NaI trimmed energy centers must lie inside the fixed 8-900 keV " "display boundaries")
 
-    centers = np.logspace(
-        np.log10(lower_center),
-        np.log10(upper_center),
-        max(1, int(bin_count)),
-    )
-    full_grid = np.concatenate(
-        (
-            [NAI_REBIN_LOWER_BOUNDARY_KEV],
-            centers,
-            [NAI_REBIN_UPPER_BOUNDARY_KEV],
-        )
-    )
+    centers = np.logspace(np.log10(lower_center), np.log10(upper_center), max(1, int(bin_count)))
+    full_grid = np.concatenate(([NAI_REBIN_LOWER_BOUNDARY_KEV], centers, [NAI_REBIN_UPPER_BOUNDARY_KEV],))
     err_pos = (full_grid[2:] - full_grid[1:-1]) / 2.0
     err_neg = (full_grid[1:-1] - full_grid[:-2]) / 2.0
     if np.any(err_pos <= 0) or np.any(err_neg <= 0):
@@ -226,10 +150,7 @@ def _build_nai_rebin_axis(
     return centers, err_neg, err_pos
 
 
-def _build_lat_rebin_axis(
-    mid_points,
-    bin_count: int,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def _build_lat_rebin_axis(mid_points, bin_count: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """LAT display grid with fixed outer boundaries (30 MeV to 100 GeV).
 
     外边界对所有暴一致，不随暴名变化；原先的 ``burst_name`` 形参从未被
@@ -238,13 +159,7 @@ def _build_lat_rebin_axis(
     lower_boundary = 3e4
     upper_boundary = 1e8
     mid_points = np.asarray(mid_points, dtype=float)
-    usable = np.unique(
-        mid_points[
-            np.isfinite(mid_points)
-            & (mid_points > lower_boundary)
-            & (mid_points < upper_boundary)
-        ]
-    )
+    usable = np.unique(mid_points[np.isfinite(mid_points) & (mid_points > lower_boundary) & (mid_points < upper_boundary)])
     if usable.size == 0:
         raise ValueError(
             "LAT energy mid-points do not overlap the fixed display range "
@@ -261,37 +176,20 @@ def _build_lat_rebin_axis(
     return centers, err_neg, err_pos
 
 
-def _cap_lat_display_uncertainty(
-    flux: np.ndarray,
-    uncertainty: np.ndarray,
-) -> np.ndarray:
+def _cap_lat_display_uncertainty(flux: np.ndarray, uncertainty: np.ndarray) -> np.ndarray:
     flux = np.asarray(flux, dtype=float)
     display = np.asarray(uncertainty, dtype=float).copy()
-    cap_mask = (
-        np.isfinite(flux)
-        & (flux > 0)
-        & np.isfinite(display)
-        & (display > flux)
-    )
+    cap_mask = (np.isfinite(flux) & (flux > 0) & np.isfinite(display) & (display > flux))
     display[cap_mask] = flux[cap_mask] * 0.95
     return display
 
 
-def _lat_upper_limit_values(
-    flux: np.ndarray,
-    uncertainty: np.ndarray,
-    sigma: float = LAT_UPPER_LIMIT_SIGMA,
-) -> np.ndarray:
+def _lat_upper_limit_values(flux: np.ndarray, uncertainty: np.ndarray, sigma: float = LAT_UPPER_LIMIT_SIGMA) -> np.ndarray:
     """Return Gaussian one-sided upper limits for finite non-positive bins."""
     flux = np.asarray(flux, dtype=float)
     uncertainty = np.asarray(uncertainty, dtype=float)
     limits = np.full(np.broadcast_shapes(flux.shape, uncertainty.shape), np.nan)
-    valid = (
-        np.isfinite(flux)
-        & np.isfinite(uncertainty)
-        & (flux <= 0)
-        & (uncertainty > 0)
-    )
+    valid = (np.isfinite(flux) & np.isfinite(uncertainty) & (flux <= 0) & (uncertainty > 0))
     limits[valid] = np.maximum(flux[valid], 0.0) + float(sigma) * uncertainty[valid]
     return limits
 
@@ -340,11 +238,7 @@ def _build_bgo_rebin_axis(energy_boundaries) -> tuple[np.ndarray, np.ndarray, np
     if lower_energy <= 0 or upper_energy <= lower_energy:
         raise ValueError("BGO active energy range is invalid")
 
-    edges = np.logspace(
-        np.log10(lower_energy),
-        np.log10(upper_energy),
-        BGO_REBIN_BIN_COUNT + 1,
-    )
+    edges = np.logspace(np.log10(lower_energy), np.log10(upper_energy), BGO_REBIN_BIN_COUNT + 1)
     centers = np.sqrt(edges[:-1] * edges[1:])
     return centers, centers - edges[:-1], edges[1:] - centers
 
@@ -363,9 +257,7 @@ def _place_unfolded_spectrum_legend(fig, ax, plot_style=None) -> None:
     if not handles:
         return
     entries = list(zip(handles, labels))
-    entries.sort(
-        key=lambda item: str(item[1]).startswith(("NaI", "BGO", "LAT"))
-    )
+    entries.sort(key=lambda item: str(item[1]).startswith(("NaI", "BGO", "LAT")))
     handles, labels = map(list, zip(*entries))
     ncol = min(config["spectrum_legend_columns"], len(labels))
     if ncol == 2 and len(labels) > 2 and len(labels) % 2:
@@ -391,22 +283,14 @@ def _place_unfolded_spectrum_legend(fig, ax, plot_style=None) -> None:
         "labelspacing": 0.35,
     }
     if position == "top":
-        fig.legend(
-            handles,
-            labels,
-            loc="upper center",
-            bbox_to_anchor=(0.57, 0.985),
-            **legend_kwargs,
-        )
+        fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.57, 0.985), **legend_kwargs)
         fig.subplots_adjust(left=0.20, right=0.98, bottom=0.18, top=0.73)
     else:
         ax.legend(handles, labels, loc=position, **legend_kwargs)
         fig.subplots_adjust(left=0.12, right=0.99, bottom=0.13, top=0.98)
 
 
-_FLUXDATA_RE = re.compile(
-    r"^.+?_(nai_[^_]+|bgo_[^_]+|lat)_data_point_(.+)\.txt$"
-)
+_FLUXDATA_RE = re.compile(r"^.+?_(nai_[^_]+|bgo_[^_]+|lat)_data_point_(.+)\.txt$")
 
 _JSON_TIMEBIN_RE = re.compile(r"^bn[^_]+_bin_(?P<start>[0-9.]+)_(?P<end>[0-9.]+)$")
 
@@ -415,11 +299,7 @@ def _model_curve_path(fluxdata_dir: Path, model_name: str, timebin: str) -> Path
     return Path(fluxdata_dir) / f"{model_name}_model_curve_{timebin}.txt"
 
 
-def save_model_curve_data(
-    path: Path,
-    energy_kev: np.ndarray,
-    curves: list[tuple[str, np.ndarray]],
-) -> Path:
+def save_model_curve_data(path: Path, energy_kev: np.ndarray, curves: list[tuple[str, np.ndarray]]) -> Path:
     """Save model curves in energy-flux units for later redraws."""
     energy_kev = np.asarray(energy_kev, dtype=float)
     if not curves:
@@ -458,10 +338,7 @@ def load_model_curve_data(path: Path) -> tuple[np.ndarray, list[tuple[str, np.nd
     if data.shape[1] != len(labels) + 1:
         raise ValueError(f"Model-curve columns do not match labels in {path}")
     energy = np.asarray(data[:, 0], dtype=float)
-    curves = [
-        (str(label), np.asarray(data[:, idx + 1], dtype=float))
-        for idx, label in enumerate(labels)
-    ]
+    curves = [(str(label), np.asarray(data[:, idx + 1], dtype=float)) for idx, label in enumerate(labels)]
     return energy, curves
 
 
@@ -535,22 +412,16 @@ def load_bandbb_fit_params(json_path: Path, bnname: str, timebin: str) -> dict[s
     bandbb = entry.get("band+bb")
     if not bandbb:
         raise KeyError(f"No band+bb fit found for {bnname} {timebin}")
-    return {
-        "K_1": float(bandbb["GRB.spectrum.main.composite.K_1_value"]),
-        "alpha_1": float(bandbb["GRB.spectrum.main.composite.alpha_1_value"]),
-        "xp_1": float(bandbb["GRB.spectrum.main.composite.xp_1_value"]),
-        "beta_1": float(bandbb["GRB.spectrum.main.composite.beta_1_value"]),
-        "K_2": float(bandbb["GRB.spectrum.main.composite.K_2_value"]),
-        "kT_2": float(bandbb["GRB.spectrum.main.composite.kT_2_value"]),
-    }
+    return {"K_1": float(bandbb["GRB.spectrum.main.composite.K_1_value"]),
+            "alpha_1": float(bandbb["GRB.spectrum.main.composite.alpha_1_value"]),
+            "xp_1": float(bandbb["GRB.spectrum.main.composite.xp_1_value"]),
+            "beta_1": float(bandbb["GRB.spectrum.main.composite.beta_1_value"]),
+            "K_2": float(bandbb["GRB.spectrum.main.composite.K_2_value"]),
+            "kT_2": float(bandbb["GRB.spectrum.main.composite.kT_2_value"])}
 
 
-def _energy_flux_display_mask(
-    energy: np.ndarray,
-    flux: np.ndarray,
-    flux_err_neg: np.ndarray,
-    flux_err_pos: np.ndarray,
-) -> np.ndarray:
+def _energy_flux_display_mask(energy: np.ndarray, flux: np.ndarray, flux_err_neg: np.ndarray,
+                              flux_err_pos: np.ndarray) -> np.ndarray:
     energy = np.asarray(energy, dtype=float)
     flux = np.asarray(flux, dtype=float)
     flux_err_neg = np.asarray(flux_err_neg, dtype=float)
@@ -570,9 +441,7 @@ def _energy_flux_display_mask(
 
 
 def _limit_display_points(data: np.ndarray, max_points: int | None) -> np.ndarray:
-    valid = np.all(np.isfinite(data[:, :6]), axis=1) & _energy_flux_display_mask(
-        data[:, 0], data[:, 3], data[:, 4], data[:, 5]
-    )
+    valid = np.all(np.isfinite(data[:, :6]), axis=1) & _energy_flux_display_mask(data[:, 0], data[:, 3], data[:, 4], data[:, 5])
     data = data[valid]
     if max_points is None or len(data) <= max_points:
         return data
@@ -580,14 +449,7 @@ def _limit_display_points(data: np.ndarray, max_points: int | None) -> np.ndarra
     return data[indices]
 
 
-def _plot_fluxdata_detector(
-    ax,
-    path: Path,
-    label: str,
-    marker: str,
-    color: str,
-    max_points: int | None = None,
-) -> np.ndarray:
+def _plot_fluxdata_detector(ax, path: Path, label: str, marker: str, color: str, max_points: int | None = None) -> np.ndarray:
     data = _read_fluxdata_file(path)
     data = _limit_display_points(data, max_points)
     if data.size == 0:
@@ -596,38 +458,17 @@ def _plot_fluxdata_detector(
     xerr = np.vstack((data[:, 1], data[:, 2]))
     y = data[:, 3]
     yerr = np.vstack((data[:, 4], data[:, 5]))
-    ax.errorbar(
-        x,
-        y,
-        xerr=np.abs(xerr),
-        yerr=np.abs(yerr),
-        fmt=marker,
-        label=label,
-        ms=4.5,
-        color=color,
-        markerfacecolor=color,
-        markeredgecolor="white",
-        markeredgewidth=0.55,
-        elinewidth=0.75,
-        capthick=0.75,
-        capsize=1.8,
-        alpha=0.95,
-    )
+    ax.errorbar(x, y, xerr=np.abs(xerr), yerr=np.abs(yerr), fmt=marker, label=label, ms=4.5, color=color, markerfacecolor=color,
+                markeredgecolor="white", markeredgewidth=0.55, elinewidth=0.75, capthick=0.75, capsize=1.8, alpha=0.95)
     return data
 
 
 def _matching_lat_upper_limit_path(lat_data_path: Path) -> Path:
     path = Path(lat_data_path)
-    return path.with_name(
-        path.name.replace("_lat_data_point_", "_lat_upper_limit_")
-    )
+    return path.with_name(path.name.replace("_lat_data_point_", "_lat_upper_limit_"))
 
 
-def _plot_lat_upper_limits(
-    ax,
-    path: Path,
-    color: str,
-) -> np.ndarray:
+def _plot_lat_upper_limits(ax, path: Path, color: str) -> np.ndarray:
     path = Path(path)
     if not path.exists() or path.stat().st_size == 0:
         return np.empty((0, 6), dtype=float)
@@ -651,20 +492,8 @@ def _plot_lat_upper_limits(
     if data.size == 0:
         return data
     upper_limit = data[:, 3]
-    ax.errorbar(
-        data[:, 0],
-        upper_limit,
-        xerr=np.abs(np.vstack((data[:, 1], data[:, 2]))),
-        yerr=upper_limit * 0.25,
-        uplims=True,
-        fmt="none",
-        label="LAT 95% upper limit",
-        color=color,
-        elinewidth=0.85,
-        capthick=0.85,
-        capsize=2.2,
-        alpha=0.95,
-    )
+    ax.errorbar(data[:, 0], upper_limit, xerr=np.abs(np.vstack((data[:, 1], data[:, 2]))), yerr=upper_limit * 0.25, uplims=True,
+                fmt="none", label="LAT 95% upper limit", color=color, elinewidth=0.85, capthick=0.85, capsize=2.2, alpha=0.95)
     return data
 
 
@@ -672,15 +501,8 @@ def _format_timebin_title(bnname: str, timebin: str) -> str:
     return f"{bnname}_spectra_{timebin}"
 
 
-def compute_bandbb_curves(
-    xs: np.ndarray,
-    K_1: float,
-    alpha_1: float,
-    xp_1: float,
-    beta_1: float,
-    K_2: float,
-    kT_2: float,
-) -> dict[str, np.ndarray]:
+def compute_bandbb_curves(xs: np.ndarray, K_1: float, alpha_1: float, xp_1: float, beta_1: float, K_2: float,
+                          kT_2: float) -> dict[str, np.ndarray]:
     xs = np.asarray(xs, dtype=float)
     band = np.empty_like(xs)
     ebreak = (alpha_1 - beta_1) * xp_1 / (2.0 + alpha_1)
@@ -741,12 +563,8 @@ def _auto_tighten_log_ylim(ax, lower_pad: float = 0.65, upper_pad: float = 1.35)
     ax.set_ylim(y_min * lower_pad, y_max * upper_pad)
 
 
-def _overlay_fit_curves(
-    ax,
-    timebin: str,
-    bnname: str,
-    fit_json_path: Path | None,
-) -> tuple[np.ndarray, list[np.ndarray]] | None:
+def _overlay_fit_curves(ax, timebin: str, bnname: str,
+                        fit_json_path: Path | None) -> tuple[np.ndarray, list[np.ndarray]] | None:
     if fit_json_path is None:
         return None
     try:
@@ -755,38 +573,21 @@ def _overlay_fit_curves(
         return None
     xs = np.logspace(np.log10(8.0), np.log10(1e8), 600)
     photon_curves = compute_bandbb_curves(xs, **params)
-    energy_curves = {
-        name: ENERGY_TO_ERG * xs**2 * values
-        for name, values in photon_curves.items()
-    }
+    energy_curves = {name: ENERGY_TO_ERG * xs**2 * values for name, values in photon_curves.items()}
     ax.plot(xs, energy_curves["total"], **PAPER_MODEL_STYLES["total"], label="Band+BB")
     ax.plot(xs, energy_curves["band"], **PAPER_MODEL_STYLES["band"], label="Band")
     ax.plot(xs, energy_curves["bb"], **PAPER_MODEL_STYLES["bb"], label="BB")
     return xs, [energy_curves["total"], energy_curves["band"], energy_curves["bb"]]
 
 
-def _overlay_saved_model_curves(
-    ax,
-    curve_path: Path,
-) -> tuple[np.ndarray, list[np.ndarray]]:
+def _overlay_saved_model_curves(ax, curve_path: Path) -> tuple[np.ndarray, list[np.ndarray]]:
     energy, curves = load_model_curve_data(curve_path)
     plotted: list[np.ndarray] = []
     for idx, (label, values) in enumerate(curves):
         style_key = "total" if idx == 0 else str(label).lower()
-        style = PAPER_MODEL_STYLES.get(
-            style_key,
-            {
-                "color": f"C{idx - 1}",
-                "linewidth": 1.1,
-                "linestyle": (":", "--", "-.")[(idx - 1) % 3],
-            },
-        )
-        valid = (
-            np.isfinite(energy)
-            & (energy > 0)
-            & np.isfinite(values)
-            & (values > 0)
-        )
+        style = PAPER_MODEL_STYLES.get(style_key, {"color": f"C{idx - 1}", "linewidth": 1.1,
+                                       "linestyle": (":", "--", "-.")[(idx - 1) % 3]})
+        valid = (np.isfinite(energy) & (energy > 0) & np.isfinite(values) & (values > 0))
         if not np.any(valid):
             continue
         ax.plot(energy[valid], values[valid], label=label, **style)
@@ -794,11 +595,7 @@ def _overlay_saved_model_curves(
     return energy, plotted
 
 
-def _set_redrawn_spectrum_limits(
-    ax,
-    x_values: list[np.ndarray],
-    y_values: list[np.ndarray],
-) -> None:
+def _set_redrawn_spectrum_limits(ax, x_values: list[np.ndarray], y_values: list[np.ndarray]) -> None:
     finite_x = np.concatenate(x_values)
     finite_x = finite_x[np.isfinite(finite_x) & (finite_x > 0)]
     finite_y = np.concatenate(y_values)
@@ -809,14 +606,8 @@ def _set_redrawn_spectrum_limits(
         ax.set_ylim(float(finite_y.min()) * 0.08, float(finite_y.max()) * 12.0)
 
 
-def redraw_fluxdata_timebin(
-    timebin: str,
-    fluxdata_dir: Path,
-    output_dir: Path,
-    bnname: str,
-    fit_json_path: Path | None = None,
-    show_lat_upper_limits: bool = True,
-) -> Path:
+def redraw_fluxdata_timebin(timebin: str, fluxdata_dir: Path, output_dir: Path, bnname: str, fit_json_path: Path | None = None,
+                            show_lat_upper_limits: bool = True) -> Path:
     groups = discover_fluxdata_groups(fluxdata_dir)
     if timebin not in groups:
         raise FileNotFoundError(f"No fluxdata files found for time bin {timebin}")
@@ -832,24 +623,14 @@ def redraw_fluxdata_timebin(
         path = detector_files.get(detector_tag)
         if path is None:
             continue
-        detector_data = _plot_fluxdata_detector(
-            ax,
-            path,
-            label=label,
-            marker=style["marker"],
-            color=style["color"],
-            max_points=DEFAULT_LAT_DISPLAY_BINS if detector_tag == "lat" else None,
-        )
+        detector_data = _plot_fluxdata_detector(ax, path, label=label, marker=style["marker"], color=style["color"],
+                                                max_points=DEFAULT_LAT_DISPLAY_BINS if detector_tag == "lat" else None)
         if detector_data.size:
             plotted_x.append(detector_data[:, 0])
             plotted_y.append(detector_data[:, 3])
             plotted_any = True
         if detector_tag == "lat" and show_lat_upper_limits:
-            upper_data = _plot_lat_upper_limits(
-                ax,
-                _matching_lat_upper_limit_path(path),
-                color=style["color"],
-            )
+            upper_data = _plot_lat_upper_limits(ax, _matching_lat_upper_limit_path(path), color=style["color"])
             if upper_data.size:
                 plotted_x.append(upper_data[:, 0])
                 plotted_y.append(upper_data[:, 3])
@@ -866,19 +647,10 @@ def redraw_fluxdata_timebin(
     if curve_path.exists():
         model_data = _overlay_saved_model_curves(ax, curve_path)
     else:
-        model_data = _overlay_fit_curves(
-            ax,
-            timebin=timebin,
-            bnname=bnname,
-            fit_json_path=fit_json_path,
-        )
+        model_data = _overlay_fit_curves(ax, timebin=timebin, bnname=bnname, fit_json_path=fit_json_path)
         if model_data is not None:
             model_x, model_y = model_data
-            save_model_curve_data(
-                curve_path,
-                model_x,
-                list(zip(("Band+BB", "Band", "BB"), model_y)),
-            )
+            save_model_curve_data(curve_path, model_x, list(zip(("Band+BB", "Band", "BB"), model_y)))
     if model_data is not None:
         model_x, model_y = model_data
         plotted_x.append(model_x)
@@ -899,16 +671,8 @@ def redraw_fluxdata_timebin(
     return out_path
 
 
-def redraw_saved_model_spectrum(
-    *,
-    timebin: str,
-    fluxdata_dir: Path,
-    model_sed_path: Path,
-    output_path: Path,
-    bnname: str,
-    model_name: str,
-    show_lat_upper_limits: bool = True,
-) -> Path:
+def redraw_saved_model_spectrum(*, timebin: str, fluxdata_dir: Path, model_sed_path: Path, output_path: Path, bnname: str,
+                                model_name: str, show_lat_upper_limits: bool = True) -> Path:
     groups = discover_fluxdata_groups(fluxdata_dir)
     if timebin not in groups:
         raise FileNotFoundError(f"No fluxdata files found for time bin {timebin}")
@@ -918,23 +682,13 @@ def redraw_saved_model_spectrum(
     plotted_x: list[np.ndarray] = []
     for detector_tag, label, style in _detector_plot_specs(groups[timebin]):
         path = groups[timebin][detector_tag]
-        data = _plot_fluxdata_detector(
-            ax,
-            path,
-            label=label,
-            marker=style["marker"],
-            color=style["color"],
-            max_points=DEFAULT_LAT_DISPLAY_BINS if detector_tag == "lat" else None,
-        )
+        data = _plot_fluxdata_detector(ax, path, label=label, marker=style["marker"], color=style["color"],
+                                       max_points=DEFAULT_LAT_DISPLAY_BINS if detector_tag == "lat" else None)
         if data.size:
             plotted_x.append(data[:, 0])
             plotted_y.append(data[:, 3])
         if detector_tag == "lat" and show_lat_upper_limits:
-            upper_data = _plot_lat_upper_limits(
-                ax,
-                _matching_lat_upper_limit_path(path),
-                color=style["color"],
-            )
+            upper_data = _plot_lat_upper_limits(ax, _matching_lat_upper_limit_path(path), color=style["color"])
             if upper_data.size:
                 plotted_x.append(upper_data[:, 0])
                 plotted_y.append(upper_data[:, 3])
@@ -942,22 +696,11 @@ def redraw_saved_model_spectrum(
     sed = np.loadtxt(model_sed_path, delimiter=",", skiprows=1)
     energy = np.asarray(sed[:, 0], dtype=float)
     energy_flux = np.asarray(sed[:, 2], dtype=float)
-    valid_model = (
-        np.isfinite(energy)
-        & (energy > 0)
-        & np.isfinite(energy_flux)
-        & (energy_flux > 0)
-    )
+    valid_model = (np.isfinite(energy) & (energy > 0) & np.isfinite(energy_flux) & (energy_flux > 0))
     if not np.any(valid_model):
         raise ValueError(f"No finite model SED values found in {model_sed_path}")
-    ax.plot(
-        energy[valid_model],
-        energy_flux[valid_model],
-        color=PAPER_MODEL_STYLES["total"]["color"],
-        linewidth=1.3,
-        label=model_name,
-        zorder=2,
-    )
+    ax.plot(energy[valid_model], energy_flux[valid_model], color=PAPER_MODEL_STYLES["total"]["color"], linewidth=1.3,
+            label=model_name, zorder=2)
     plotted_x.append(energy[valid_model])
     plotted_y.append(energy_flux[valid_model])
 
@@ -970,10 +713,7 @@ def redraw_saved_model_spectrum(
     ax.set_xlim(max(5.0, float(finite_x.min()) * 0.65), float(finite_x.max()) * 1.6)
     ax.set_ylim(float(finite_y.min()) * 0.35, float(finite_y.max()) * 3.0)
     ax.set_xlabel(r"$E$ [keV]", fontsize=AXIS_LABEL_SIZE)
-    ax.set_ylabel(
-        r"$E^{2} dN/dE$ [erg s$^{-1}$ cm$^{-2}$]",
-        fontsize=AXIS_LABEL_SIZE,
-    )
+    ax.set_ylabel(r"$E^{2} dN/dE$ [erg s$^{-1}$ cm$^{-2}$]", fontsize=AXIS_LABEL_SIZE)
     ax.minorticks_on()
     _style_publication_axes(ax)
     ax.tick_params(axis="both", which="major", labelsize=TICK_LABEL_SIZE)
@@ -987,14 +727,8 @@ def redraw_saved_model_spectrum(
     return output_path
 
 
-def redraw_fluxdata_overview(
-    groups: dict[str, dict[str, Path]],
-    fluxdata_dir: Path,
-    output_dir: Path,
-    bnname: str,
-    fit_json_path: Path | None = None,
-    show_lat_upper_limits: bool = True,
-) -> Path:
+def redraw_fluxdata_overview(groups: dict[str, dict[str, Path]], fluxdata_dir: Path, output_dir: Path, bnname: str,
+                             fit_json_path: Path | None = None, show_lat_upper_limits: bool = True) -> Path:
     timebins = list(groups)
     n_plots = len(timebins)
     if n_plots == 0:
@@ -1002,12 +736,8 @@ def redraw_fluxdata_overview(
 
     ncols = 2 if n_plots > 1 else 1
     nrows = int(np.ceil(n_plots / ncols))
-    fig, axes = plt.subplots(
-        nrows,
-        ncols,
-        figsize=(SPECTRUM_PANEL_FIGSIZE[0] * ncols, SPECTRUM_PANEL_FIGSIZE[1] * nrows),
-        squeeze=False,
-    )
+    fig, axes = plt.subplots(nrows, ncols, figsize=(SPECTRUM_PANEL_FIGSIZE[0] * ncols, SPECTRUM_PANEL_FIGSIZE[1] * nrows),
+                             squeeze=False)
     fig.set_facecolor("white")
 
     for idx, timebin in enumerate(timebins):
@@ -1018,30 +748,15 @@ def redraw_fluxdata_overview(
             path = detector_files.get(detector_tag)
             if path is None:
                 continue
-            _plot_fluxdata_detector(
-                ax,
-                path,
-                label=label,
-                marker=style["marker"],
-                color=style["color"],
-                max_points=DEFAULT_LAT_DISPLAY_BINS if detector_tag == "lat" else None,
-            )
+            _plot_fluxdata_detector(ax, path, label=label, marker=style["marker"], color=style["color"],
+                                    max_points=DEFAULT_LAT_DISPLAY_BINS if detector_tag == "lat" else None)
             if detector_tag == "lat" and show_lat_upper_limits:
-                _plot_lat_upper_limits(
-                    ax,
-                    _matching_lat_upper_limit_path(path),
-                    color=style["color"],
-                )
+                _plot_lat_upper_limits(ax, _matching_lat_upper_limit_path(path), color=style["color"])
         curve_path = _model_curve_path(fluxdata_dir, "band+bb", timebin)
         if curve_path.exists():
             _overlay_saved_model_curves(ax, curve_path)
         else:
-            _overlay_fit_curves(
-                ax,
-                timebin=timebin,
-                bnname=bnname,
-                fit_json_path=fit_json_path,
-            )
+            _overlay_fit_curves(ax, timebin=timebin, bnname=bnname, fit_json_path=fit_json_path)
         ax.set_xscale("log")
         ax.set_yscale("log")
         ax.set_title(timebin, fontsize=TITLE_SIZE, pad=4)
@@ -1073,13 +788,8 @@ def redraw_fluxdata_overview(
     return out_path
 
 
-def redraw_all_fluxdata_spectra(
-    fluxdata_dir: Path,
-    output_dir: Path,
-    bnname: str,
-    fit_json_path: Path | None = None,
-    show_lat_upper_limits: bool = True,
-) -> dict[str, list[Path]]:
+def redraw_all_fluxdata_spectra(fluxdata_dir: Path, output_dir: Path, bnname: str, fit_json_path: Path | None = None,
+                                show_lat_upper_limits: bool = True) -> dict[str, list[Path]]:
     groups = discover_fluxdata_groups(fluxdata_dir)
     single_plots = [
         redraw_fluxdata_timebin(timebin, fluxdata_dir, output_dir, bnname, fit_json_path=fit_json_path, show_lat_upper_limits=show_lat_upper_limits)
@@ -1089,83 +799,32 @@ def redraw_all_fluxdata_spectra(
     return {"single_plots": single_plots, "overview": [overview]}
 
 
-def redraw_bandbb_fluxdata_outputs(
-    bnname: str,
-    result_root: Path,
-    fit_json_path: Path | None = None,
-    show_lat_upper_limits: bool = True,
-) -> dict[str, list[Path]]:
+def redraw_bandbb_fluxdata_outputs(bnname: str, result_root: Path, fit_json_path: Path | None = None,
+                                   show_lat_upper_limits: bool = True) -> dict[str, list[Path]]:
     fluxdata_dir = Path(result_root) / bnname / "band+bb" / "fluxdata"
-    return redraw_all_fluxdata_spectra(
-        fluxdata_dir=fluxdata_dir,
-        output_dir=fluxdata_dir,
-        bnname=bnname,
-        fit_json_path=fit_json_path,
-        show_lat_upper_limits=show_lat_upper_limits,
-    )
+    return redraw_all_fluxdata_spectra(fluxdata_dir=fluxdata_dir, output_dir=fluxdata_dir, bnname=bnname,
+                                       fit_json_path=fit_json_path, show_lat_upper_limits=show_lat_upper_limits)
 
 
 def _build_cli_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        description="Redraw band+bb spectra from saved fluxdata files."
-    )
+    parser = argparse.ArgumentParser(description="Redraw band+bb spectra from saved fluxdata files.")
     parser.add_argument("--bnname", required=True, help="Burst name, e.g. GRB231129C")
-    parser.add_argument(
-        "--result-root",
-        required=True,
-        type=Path,
-        help="Root directory containing <bnname>/band+bb/fluxdata",
-    )
-    parser.add_argument(
-        "--fluxdata-dir",
-        type=Path,
-        default=None,
-        help="Optional explicit fluxdata directory. Overrides --result-root when set.",
-    )
-    parser.add_argument(
-        "--save-result-dir",
-        type=Path,
-        default=None,
-        help="Optional directory for PDF output. Defaults to the fluxdata directory.",
-    )
-    parser.add_argument(
-        "--timebin",
-        default=None,
-        help="Redraw only one time bin, e.g. 0.1-1.",
-    )
-    parser.add_argument(
-        "--fit-json",
-        type=Path,
-        default=None,
-        help="Optional JSON file with best-fit band+bb parameters.",
-    )
-    parser.add_argument(
-        "--show-lat-upper-limits",
-        action="store_true",
-        default=True,
-        dest="show_lat_upper_limits",
-        help="Draw LAT 95 percent upper-limit arrows (default: enabled).",
-    )
-    parser.add_argument(
-        "--no-lat-upper-limits",
-        action="store_false",
-        dest="show_lat_upper_limits",
-        help="Suppress LAT 95 percent upper-limit arrows.",
-    )
-    parser.add_argument(
-        "--log-file",
-        type=Path,
-        default=None,
-        help="Optional path to save a log file.",
-    )
+    parser.add_argument("--result-root", required=True, type=Path, help="Root directory containing <bnname>/band+bb/fluxdata")
+    parser.add_argument("--fluxdata-dir", type=Path, default=None,
+                        help="Optional explicit fluxdata directory. Overrides --result-root when set.")
+    parser.add_argument("--save-result-dir", type=Path, default=None,
+                        help="Optional directory for PDF output. Defaults to the fluxdata directory.")
+    parser.add_argument("--timebin", default=None, help="Redraw only one time bin, e.g. 0.1-1.")
+    parser.add_argument("--fit-json", type=Path, default=None, help="Optional JSON file with best-fit band+bb parameters.")
+    parser.add_argument("--show-lat-upper-limits", action="store_true", default=True, dest="show_lat_upper_limits",
+                        help="Draw LAT 95 percent upper-limit arrows (default: enabled).")
+    parser.add_argument("--no-lat-upper-limits", action="store_false", dest="show_lat_upper_limits",
+                        help="Suppress LAT 95 percent upper-limit arrows.")
+    parser.add_argument("--log-file", type=Path, default=None, help="Optional path to save a log file.")
     return parser
 
 
-def _resolve_fluxdata_dir(
-    result_root: Path,
-    bnname: str,
-    fluxdata_dir: Optional[Path],
-) -> Path:
+def _resolve_fluxdata_dir(result_root: Path, bnname: str, fluxdata_dir: Optional[Path]) -> Path:
     return fluxdata_dir if fluxdata_dir is not None else Path(result_root) / bnname / "band+bb" / "fluxdata"
 
 
@@ -1207,22 +866,13 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     if args.timebin:
         logger.info("Redrawing time bin: %s", args.timebin)
-        out_path = redraw_fluxdata_timebin(
-            timebin=args.timebin,
-            fluxdata_dir=fluxdata_dir,
-            output_dir=output_dir,
-            bnname=args.bnname,
-            fit_json_path=args.fit_json,
-        )
+        out_path = redraw_fluxdata_timebin(timebin=args.timebin, fluxdata_dir=fluxdata_dir, output_dir=output_dir,
+                                           bnname=args.bnname, fit_json_path=args.fit_json)
         logger.info("Saved: %s", out_path)
     else:
         logger.info("Redrawing all fluxdata spectra")
-        outputs = redraw_all_fluxdata_spectra(
-            fluxdata_dir=fluxdata_dir,
-            output_dir=output_dir,
-            bnname=args.bnname,
-            fit_json_path=args.fit_json,
-        )
+        outputs = redraw_all_fluxdata_spectra(fluxdata_dir=fluxdata_dir, output_dir=output_dir, bnname=args.bnname,
+                                              fit_json_path=args.fit_json)
         for path in outputs["single_plots"]:
             logger.info("Saved: %s", path)
         for path in outputs["overview"]:
@@ -1282,22 +932,13 @@ def _rebin_spectrum(new_wavelength, wavelength, flux, flux_err=None):
 
     if spectres is not None:
         try:
-            return spectres.spectres(
-                new_wavelength,
-                wavelength,
-                flux,
-                spec_errs=flux_err,
-            )
+            return spectres.spectres(new_wavelength, wavelength, flux, spec_errs=flux_err)
         except Exception:
             # A malformed or partially covered bin should not prevent the
             # diagnostic spectrum from being written.
             pass
 
-    valid = (
-        np.isfinite(wavelength)
-        & (wavelength > 0)
-        & np.isfinite(flux)
-    )
+    valid = (np.isfinite(wavelength) & (wavelength > 0) & np.isfinite(flux))
     if not np.any(valid):
         empty = np.zeros_like(new_wavelength, dtype=float)
         return empty if flux_err is None else (empty, empty.copy())
@@ -1313,30 +954,13 @@ def _rebin_spectrum(new_wavelength, wavelength, flux, flux_err=None):
     if not np.any(err_valid):
         return rebinned_flux, np.zeros_like(rebinned_flux, dtype=float)
     err_order = np.argsort(wavelength[err_valid])
-    rebinned_err = np.interp(
-        new_wavelength,
-        wavelength[err_valid][err_order],
-        flux_err[err_valid][err_order],
-        left=0.0,
-        right=0.0,
-    )
+    rebinned_err = np.interp(new_wavelength, wavelength[err_valid][err_order], flux_err[err_valid][err_order], left=0.0,
+                             right=0.0)
     return rebinned_flux, rebinned_err
 
-def discrete_spectr(
-    fluence_plugins,
-    lat,
-    model_str,
-    parameter_values,
-    bs,
-    result_dir,
-    bnname,
-    gbm_detectors,
-    bin_start=None,
-    bin_end=None,
-    analysis_mode: str = "gbm+lat",
-    output_dir: Optional[str] = None,
-    plot_style: Optional[dict] = None,
-):
+def discrete_spectr(fluence_plugins, lat, model_str, parameter_values, bs, result_dir, bnname, gbm_detectors, bin_start=None,
+                    bin_end=None, analysis_mode: str = "gbm+lat", output_dir: Optional[str] = None,
+                    plot_style: Optional[dict] = None):
     # log(f"{bnname}: 探测器 {gbm_detectors}")
     # if model_str  in ['pl','band','blackbody','comp','SBPL']:
     #     model1=build_model(model_str, parameter_values)
@@ -1400,8 +1024,7 @@ def discrete_spectr(
         else:
             model1.alpha1.min_value, model1.alpha1.max_value = -1.5, 1.0
             model1.alpha2.min_value, model1.alpha2.max_value = -3.0, -0.5
-            (model1.K, model1.alpha1, model1.xb,
-             model1.alpha2, model1.xp, model1.beta) = parameter_values[:6]
+            (model1.K, model1.alpha1, model1.xb, model1.alpha2, model1.xp, model1.beta) = parameter_values[:6]
         modelTotal = model1
         model_str1 = model_str
 
@@ -1574,11 +1197,7 @@ def discrete_spectr(
         except Exception:
             return str(t)
 
-    time_bin_tag = (
-        f"{_fmt_time(bin_start)}-{_fmt_time(bin_end)}"
-        if bin_start is not None and bin_end is not None
-        else None
-    )
+    time_bin_tag = (f"{_fmt_time(bin_start)}-{_fmt_time(bin_end)}" if bin_start is not None and bin_end is not None else None)
     time_bin_suffix = f"_{time_bin_tag}" if time_bin_tag else ""
 
     if output_dir is None:
@@ -1586,16 +1205,9 @@ def discrete_spectr(
     os.makedirs(output_dir, exist_ok=True)
 
     style_config = normalize_plot_style(plot_style)
-    spectrum_size = (
-        style_config["spectrum_width_in"],
-        style_config["spectrum_height_in"],
-    )
-    axis_label_size = _spectrum_font_size(
-        style_config, "axis_label_pt", spectrum_size[0]
-    )
-    tick_label_size = _spectrum_font_size(
-        style_config, "tick_label_pt", spectrum_size[0]
-    )
+    spectrum_size = (style_config["spectrum_width_in"], style_config["spectrum_height_in"])
+    axis_label_size = _spectrum_font_size(style_config, "axis_label_pt", spectrum_size[0])
+    tick_label_size = _spectrum_font_size(style_config, "tick_label_pt", spectrum_size[0])
     figModel = plt.figure(figsize=spectrum_size)
     # threeML plot_spectra(bs.results, ...) 已暂时关闭；若要与库自带 folded/总谱叠图，取消下面注释即可。
     # # 修复：bs可能是JointLikelihood或BayesianAnalysis，需要统一处理
@@ -1643,12 +1255,7 @@ def discrete_spectr(
             data_origin = np.asarray(plugin.source_rate, dtype=float) / area
             data_origin_err = np.asarray(plugin.source_rate_error, dtype=float) / area
 
-        valid = (
-            np.isfinite(wavelength)
-            & (wavelength > 0)
-            & np.isfinite(data_origin)
-            & np.isfinite(data_origin_err)
-        )
+        valid = (np.isfinite(wavelength) & (wavelength > 0) & np.isfinite(data_origin) & np.isfinite(data_origin_err))
         wavelength = wavelength[valid]
         data_origin = data_origin[valid]
         data_origin_err = data_origin_err[valid]
@@ -1656,121 +1263,50 @@ def discrete_spectr(
             continue
 
         if is_bgo:
-            rebinned_wavelength, wavelength_err_neg, wavelength_err_pos = (
-                _build_bgo_rebin_axis(plugin.energy_boundaries)
-            )
-            inside = (
-                (rebinned_wavelength >= wavelength[0])
-                & (rebinned_wavelength <= wavelength[-1])
-            )
+            rebinned_wavelength, wavelength_err_neg, wavelength_err_pos = (_build_bgo_rebin_axis(plugin.energy_boundaries))
+            inside = ((rebinned_wavelength >= wavelength[0]) & (rebinned_wavelength <= wavelength[-1]))
             rebinned_wavelength = rebinned_wavelength[inside]
             wavelength_err_neg = wavelength_err_neg[inside]
             wavelength_err_pos = wavelength_err_pos[inside]
         else:
             rebinned_wavelength, wavelength_err_neg, wavelength_err_pos = (
                 _build_nai_rebin_axis(
-                    wavelength,
-                    bin_count=NAI_REBIN_BIN_COUNT,
+                    wavelength, bin_count=NAI_REBIN_BIN_COUNT,
                 )
             )
 
-        rebinned_flux, rebinned_flux_err = _rebin_spectrum(
-            rebinned_wavelength,
-            wavelength,
-            data_origin,
-            data_origin_err,
-        )
+        rebinned_flux, rebinned_flux_err = _rebin_spectrum(rebinned_wavelength, wavelength, data_origin, data_origin_err)
         rebinned_flux = np.asarray(rebinned_flux, dtype=float)
         rebinned_flux_err_raw = np.asarray(rebinned_flux_err, dtype=float).copy()
         if is_bgo:
             rebinned_flux_err_display = rebinned_flux_err_raw.copy()
         else:
-            rebinned_flux_err_display = _cap_lat_display_uncertainty(
-                rebinned_flux,
-                rebinned_flux_err_raw,
-            )
+            rebinned_flux_err_display = _cap_lat_display_uncertainty(rebinned_flux, rebinned_flux_err_raw)
         flux_err_pos = rebinned_flux_err_display.copy()
         flux_err_neg = rebinned_flux_err_display.copy()
 
         energy_flux = k0 * rebinned_wavelength**2 * rebinned_flux
         energy_flux_err_neg = k0 * rebinned_wavelength**2 * flux_err_neg
         energy_flux_err_pos = k0 * rebinned_wavelength**2 * flux_err_pos
-        display_mask = _energy_flux_display_mask(
-            rebinned_wavelength,
-            energy_flux,
-            energy_flux_err_neg,
-            energy_flux_err_pos,
-        )
+        display_mask = _energy_flux_display_mask(rebinned_wavelength, energy_flux, energy_flux_err_neg, energy_flux_err_pos)
         if np.any(display_mask):
-            plt.errorbar(
-                rebinned_wavelength[display_mask],
-                energy_flux[display_mask],
-                xerr=np.abs(
-                    [
-                        wavelength_err_neg[display_mask],
-                        wavelength_err_pos[display_mask],
-                    ]
-                ),
-                yerr=np.abs(
-                    [
-                        energy_flux_err_neg[display_mask],
-                        energy_flux_err_pos[display_mask],
-                    ]
-                ),
-                fmt=style["fmt"],
-                label=label,
-                ms=9.0 if is_bgo else 8.5,
-                color=style["color"],
-                markerfacecolor=style["color"],
-                markeredgecolor="white",
-                markeredgewidth=0.9,
-                elinewidth=1.45,
-                capthick=1.45,
-                capsize=3,
-            )
+            plt.errorbar(rebinned_wavelength[display_mask], energy_flux[display_mask],
+                         xerr=np.abs([wavelength_err_neg[display_mask], wavelength_err_pos[display_mask]]),
+                         yerr=np.abs([energy_flux_err_neg[display_mask], energy_flux_err_pos[display_mask]]), fmt=style["fmt"],
+                         label=label, ms=9.0 if is_bgo else 8.5, color=style["color"], markerfacecolor=style["color"],
+                         markeredgecolor="white", markeredgewidth=0.9, elinewidth=1.45, capthick=1.45, capsize=3)
 
-        text_file = os.path.join(
-            output_dir,
-            f"{model_str}_{detector_kind}_{detector_name}_data_point"
-            f"{time_bin_suffix}.txt",
-        )
-        np.savetxt(
-            text_file,
-            np.column_stack(
-                (
-                    rebinned_wavelength,
-                    wavelength_err_neg,
-                    wavelength_err_pos,
-                    energy_flux,
-                    energy_flux_err_neg,
-                    energy_flux_err_pos,
-                )
-            ),
-            delimiter=" ",
-        )
+        text_file = os.path.join(output_dir, f"{model_str}_{detector_kind}_{detector_name}_data_point" f"{time_bin_suffix}.txt")
+        np.savetxt(text_file, np.column_stack((rebinned_wavelength, wavelength_err_neg, wavelength_err_pos, energy_flux,
+                   energy_flux_err_neg, energy_flux_err_pos)), delimiter=" ")
 
         raw_uncertainty_file = os.path.join(
-            output_dir,
-            f"{model_str}_{detector_kind}_{detector_name}_raw_uncertainty"
+            output_dir, f"{model_str}_{detector_kind}_{detector_name}_raw_uncertainty"
             f"{time_bin_suffix}.txt",
         )
-        raw_energy_flux_err = (
-            k0 * rebinned_wavelength**2 * rebinned_flux_err_raw
-        )
-        np.savetxt(
-            raw_uncertainty_file,
-            np.column_stack(
-                (
-                    rebinned_wavelength,
-                    wavelength_err_neg,
-                    wavelength_err_pos,
-                    energy_flux,
-                    raw_energy_flux_err,
-                    raw_energy_flux_err,
-                )
-            ),
-            delimiter=" ",
-        )
+        raw_energy_flux_err = (k0 * rebinned_wavelength**2 * rebinned_flux_err_raw)
+        np.savetxt(raw_uncertainty_file, np.column_stack((rebinned_wavelength, wavelength_err_neg, wavelength_err_pos,
+                   energy_flux, raw_energy_flux_err, raw_energy_flux_err)), delimiter=" ")
 
 
     ###################  convert to origin data and rebin for LLE if has LLE data
@@ -1812,10 +1348,7 @@ def discrete_spectr(
 
     ###################  convert to origin data and rebin for LAT if has LAT data
     if "lat" in analysis_mode.lower() and lat is not None:
-        raw_wavelength = np.asarray(
-            lat._observed_spectrum.mid_points,
-            dtype=float,
-        )
+        raw_wavelength = np.asarray(lat._observed_spectrum.mid_points, dtype=float)
         raw_model_flux = np.asarray(modelTotal(raw_wavelength), dtype=float)
         raw_expected_rate = np.asarray(lat.expected_model_rate, dtype=float)
         raw_source_rate = np.asarray(lat.source_rate, dtype=float)
@@ -1825,32 +1358,15 @@ def discrete_spectr(
             raw_data_origin = raw_source_rate / raw_area
             raw_data_origin_error = raw_source_rate_error / raw_area
 
-        energy_min, energy_max = _plugin_energy_boundaries(
-            lat,
-            raw_wavelength.size,
-        )
-        raw_channels_file = os.path.join(
-            output_dir,
-            model_str + "_lat_raw_channels" + time_bin_suffix + ".txt",
-        )
+        energy_min, energy_max = _plugin_energy_boundaries(lat, raw_wavelength.size)
+        raw_channels_file = os.path.join(output_dir, model_str + "_lat_raw_channels" + time_bin_suffix + ".txt")
         np.savetxt(
-            raw_channels_file,
-            np.column_stack(
+            raw_channels_file, np.column_stack(
                 (
-                    raw_wavelength,
-                    energy_min,
-                    energy_max,
-                    raw_source_rate,
-                    raw_source_rate_error,
-                    raw_expected_rate,
-                    raw_model_flux,
-                    raw_area,
-                    raw_data_origin,
-                    raw_data_origin_error,
+                    raw_wavelength, energy_min, energy_max, raw_source_rate, raw_source_rate_error, raw_expected_rate,
+                    raw_model_flux, raw_area, raw_data_origin, raw_data_origin_error,
                 )
-            ),
-            delimiter=" ",
-            header=(
+            ), delimiter=" ", header=(
                 "energy_mid_keV energy_min_keV energy_max_keV source_rate "
                 "source_rate_error expected_model_rate model_photon_flux "
                 "effective_area unfolded_photon_flux "
@@ -1859,50 +1375,28 @@ def discrete_spectr(
         )
 
         wavelength = raw_wavelength
-        valid = (
-            np.isfinite(wavelength)
-            & (wavelength > 0)
-            & np.isfinite(raw_data_origin)
-            & np.isfinite(raw_data_origin_error)
-        )
+        valid = (np.isfinite(wavelength) & (wavelength > 0) & np.isfinite(raw_data_origin) & np.isfinite(raw_data_origin_error))
         wavelength = wavelength[valid]
         dataOrigin = raw_data_origin[valid]
         dataOriginErr = raw_data_origin_error[valid]
         rebinnedWavelength, rebinnedWavelengthErrNeg, rebinnedWavelengthErrPos = (
             _build_lat_rebin_axis(
-                wavelength,
-                bin_count=style_config["lat_plot_bins"],
+                wavelength, bin_count=style_config["lat_plot_bins"],
             )
         )
         # rebin y-axis
-        rebinned = _rebin_spectrum(
-            rebinnedWavelength,
-            wavelength,
-            dataOrigin,
-            dataOriginErr,
-        )
+        rebinned = _rebin_spectrum(rebinnedWavelength, wavelength, dataOrigin, dataOriginErr)
         rebinnedFlux = rebinned[0]
         rebinnedFluxErrRaw = np.asarray(rebinned[1], dtype=float).copy()
-        rebinnedFluxErrDisplay = _cap_lat_display_uncertainty(
-            rebinnedFlux, rebinnedFluxErrRaw
-        )
+        rebinnedFluxErrDisplay = _cap_lat_display_uncertainty(rebinnedFlux, rebinnedFluxErrRaw)
         rebinnedFluxErrPos = rebinnedFluxErrDisplay
         rebinnedFluxErrNeg = rebinnedFluxErrDisplay
         lat_energy_flux = k0 * rebinnedWavelength**2 * rebinnedFlux
-        raw_energy_flux_err = (
-            k0 * rebinnedWavelength**2 * rebinnedFluxErrRaw
-        )
-        lat_energy_flux_err_neg = (
-            k0 * rebinnedWavelength**2 * rebinnedFluxErrNeg
-        )
-        lat_energy_flux_err_pos = (
-            k0 * rebinnedWavelength**2 * rebinnedFluxErrPos
-        )
+        raw_energy_flux_err = (k0 * rebinnedWavelength**2 * rebinnedFluxErrRaw)
+        lat_energy_flux_err_neg = (k0 * rebinnedWavelength**2 * rebinnedFluxErrNeg)
+        lat_energy_flux_err_pos = (k0 * rebinnedWavelength**2 * rebinnedFluxErrPos)
         display_mask = _energy_flux_display_mask(
-            rebinnedWavelength,
-            lat_energy_flux,
-            lat_energy_flux_err_neg,
-            lat_energy_flux_err_pos,
+            rebinnedWavelength, lat_energy_flux, lat_energy_flux_err_neg, lat_energy_flux_err_pos,
         )
         if np.any(display_mask):
             plt.errorbar(
@@ -1933,10 +1427,7 @@ def discrete_spectr(
             )
 
         if style_config.get("show_lat_upper_limits", True):
-            lat_upper_limits = _lat_upper_limit_values(
-                lat_energy_flux,
-                raw_energy_flux_err,
-            )
+            lat_upper_limits = _lat_upper_limit_values(lat_energy_flux, raw_energy_flux_err)
             upper_limit_mask = np.isfinite(lat_upper_limits) & (lat_upper_limits > 0)
             if np.any(upper_limit_mask):
                 plt.errorbar(
@@ -1958,60 +1449,26 @@ def discrete_spectr(
                     capsize=3,
                 )
 
-            upper_limit_file = os.path.join(
-                output_dir,
-                model_str + "_lat_upper_limit" + time_bin_suffix + ".txt",
-            )
-            upper_limit_data = np.column_stack(
-                (
-                    rebinnedWavelength[upper_limit_mask],
-                    rebinnedWavelengthErrNeg[upper_limit_mask],
-                    rebinnedWavelengthErrPos[upper_limit_mask],
-                    lat_upper_limits[upper_limit_mask],
-                    lat_energy_flux[upper_limit_mask],
-                    raw_energy_flux_err[upper_limit_mask],
-                )
-            )
+            upper_limit_file = os.path.join(output_dir, model_str + "_lat_upper_limit" + time_bin_suffix + ".txt")
+            upper_limit_data = np.column_stack((rebinnedWavelength[upper_limit_mask],
+                                               rebinnedWavelengthErrNeg[upper_limit_mask],
+                                               rebinnedWavelengthErrPos[upper_limit_mask], lat_upper_limits[upper_limit_mask],
+                                               lat_energy_flux[upper_limit_mask], raw_energy_flux_err[upper_limit_mask]))
             np.savetxt(
-                upper_limit_file,
-                upper_limit_data,
-                delimiter=" ",
-                header=(
+                upper_limit_file, upper_limit_data, delimiter=" ", header=(
                     "energy_keV xerr_neg_keV xerr_pos_keV upper_limit_95pct "
                     "measured_energy_flux raw_energy_flux_error"
                 ),
             )
 
-        text_file = os.path.join(
-            output_dir,
-            model_str + "_lat_data_point" + time_bin_suffix + ".txt",
-        )
-        data = np.column_stack(
-            (
-                rebinnedWavelength,
-                rebinnedWavelengthErrNeg,
-                rebinnedWavelengthErrPos,
-                lat_energy_flux,
-                lat_energy_flux_err_neg,
-                lat_energy_flux_err_pos,
-            )
-        )
+        text_file = os.path.join(output_dir, model_str + "_lat_data_point" + time_bin_suffix + ".txt")
+        data = np.column_stack((rebinnedWavelength, rebinnedWavelengthErrNeg, rebinnedWavelengthErrPos, lat_energy_flux,
+                               lat_energy_flux_err_neg, lat_energy_flux_err_pos))
         np.savetxt(text_file, data, delimiter=" ")
 
-        raw_text_file = os.path.join(
-            output_dir,
-            model_str + "_lat_raw_uncertainty" + time_bin_suffix + ".txt",
-        )
-        raw_data = np.column_stack(
-            (
-                rebinnedWavelength,
-                rebinnedWavelengthErrNeg,
-                rebinnedWavelengthErrPos,
-                lat_energy_flux,
-                raw_energy_flux_err,
-                raw_energy_flux_err,
-            )
-        )
+        raw_text_file = os.path.join(output_dir, model_str + "_lat_raw_uncertainty" + time_bin_suffix + ".txt")
+        raw_data = np.column_stack((rebinnedWavelength, rebinnedWavelengthErrNeg, rebinnedWavelengthErrPos, lat_energy_flux,
+                                   raw_energy_flux_err, raw_energy_flux_err))
         np.savetxt(raw_text_file, raw_data, delimiter=" ")
 
         
@@ -2175,24 +1632,13 @@ def discrete_spectr(
     if model_str == 'mbb':
         kT_min, kT_max = parameter_values[1], parameter_values[2]
         kT_ref = np.sqrt(kT_min * kT_max)
-        plt.ylim(
-            [
-                k0 * kT_ref * kT_ref * modelTotal(kT_ref) * 0.005,
-                k0 * max(xs * xs * modelTotal(xs)) * 600.0,
-            ]
-        )
+        plt.ylim([k0 * kT_ref * kT_ref * modelTotal(kT_ref) * 0.005, k0 * max(xs * xs * modelTotal(xs)) * 600.0])
     if model_str in ['mbb+pl']:
         kT_min, kT_max = parameter_values[1], parameter_values[2]
         kT_ref = np.sqrt(kT_min * kT_max)
-        plt.ylim(
-            [
-                k0 * kT_ref * kT_ref * modelTotal(kT_ref) * 0.005,
-                k0 * max(xs * xs * modelTotal(xs)) * 600.0,
-            ]
-        )
+        plt.ylim([k0 * kT_ref * kT_ref * modelTotal(kT_ref) * 0.005, k0 * max(xs * xs * modelTotal(xs)) * 600.0])
     if model_str in ['band+bb']:
-        plt.ylim([k0*min(xs*xs*modelTotal(xs))*0.05, 
-                  k0*max(xs*xs*modelTotal(xs))*600.0])
+        plt.ylim([k0*min(xs*xs*modelTotal(xs))*0.05, k0*max(xs*xs*modelTotal(xs))*600.0])
 
     if model_str == 'comp+bb':
         plt.ylim(1e-10, 1e-5)
@@ -2203,8 +1649,7 @@ def discrete_spectr(
         # 在转折能量附近多采样一些点以更好地显示转折特征
         # parameter_values[2] 是 break_energy；原先写的 [3] 是 beta，为负数，
         # np.log10 会直接给出 nan，整条曲线和 y 轴范围都会废掉。
-        xs_around_E0 = np.logspace(np.log10(parameter_values[2]*0.1),
-                                    np.log10(parameter_values[2]*10), 100)
+        xs_around_E0 = np.logspace(np.log10(parameter_values[2]*0.1), np.log10(parameter_values[2]*10), 100)
         xs = np.sort(np.append(xs, xs_around_E0))
         
         # 自适应设置 y 轴范围
@@ -2221,31 +1666,16 @@ def discrete_spectr(
     total_label = "+".join(label for label, _ in component_models)
     saved_curves = [(total_label, k0 * xs**2 * modelTotal(xs))]
     if len(component_models) > 1:
-        saved_curves.extend(
-            (label, k0 * xs**2 * component(xs))
-            for label, component in component_models
-        )
-    save_model_curve_data(
-        _model_curve_path(output_dir, model_str, time_bin_tag or "full"),
-        xs,
-        saved_curves,
-    )
+        saved_curves.extend((label, k0 * xs**2 * component(xs)) for label, component in component_models)
+    save_model_curve_data(_model_curve_path(output_dir, model_str, time_bin_tag or "full"), xs, saved_curves)
 
     ax = plt.gca()
     ax.set_xlabel('$E$ [keV]', fontsize=axis_label_size)
-    ax.set_ylabel(
-        '$E^{2} dN/dE$ [erg s$^{-1}$cm$^{-2}$]',
-        fontsize=axis_label_size,
-    )
+    ax.set_ylabel('$E^{2} dN/dE$ [erg s$^{-1}$cm$^{-2}$]', fontsize=axis_label_size)
     # ax.set_title(f"{bnname}_spectra{time_bin_suffix}")
     ax.minorticks_on()
-    style_publication_axes(
-        ax,
-        label_size=axis_label_size,
-        tick_size=tick_label_size,
-        minor_tick_size=tick_label_size,
-        show_all_spines=True,
-    )
+    style_publication_axes(ax, label_size=axis_label_size, tick_size=tick_label_size, minor_tick_size=tick_label_size,
+                           show_all_spines=True)
     ax.tick_params(axis="both", which="both", top=True, right=True)
     _place_unfolded_spectrum_legend(figModel, ax, plot_style)
     suffix = "gbm_lat" if "lat" in analysis_mode.lower() and lat is not None else "gbm"

@@ -70,18 +70,10 @@ def merge_intervals(intervals: Sequence[Tuple[float, float]]) -> List[Tuple[floa
     return merged
 
 
-def subtract_intervals(
-    t_start: float,
-    t_stop: float,
-    excludes: Sequence[Tuple[float, float]],
-    min_dt: float = 0.08,
-) -> Tuple[List[Tuple[float, float]], List[Tuple[float, float]]]:
+def subtract_intervals(t_start: float, t_stop: float, excludes: Sequence[Tuple[float, float]],
+                       min_dt: float = 0.08) -> Tuple[List[Tuple[float, float]], List[Tuple[float, float]]]:
     """Subtract merged BTI intervals from [t_start, t_stop], returning (clean_windows, clipped_bti)."""
-    clipped = merge_intervals(
-        (max(t_start, a), min(t_stop, b))
-        for a, b in excludes
-        if min(t_stop, b) > max(t_start, a)
-    )
+    clipped = merge_intervals((max(t_start, a), min(t_stop, b)) for a, b in excludes if min(t_stop, b) > max(t_start, a))
     if not clipped:
         return [(float(t_start), float(t_stop))], []
     windows: List[Tuple[float, float]] = []
@@ -95,12 +87,8 @@ def subtract_intervals(
     return windows, clipped
 
 
-def load_bti_intervals(
-    bnname: str,
-    registry_path: Optional[Path] = DEFAULT_BTI_REGISTRY,
-    extra_spec: str = "",
-    use_lat: bool = False,
-) -> Tuple[List[Tuple[float, float]], str]:
+def load_bti_intervals(bnname: str, registry_path: Optional[Path] = DEFAULT_BTI_REGISTRY, extra_spec: str = "",
+                       use_lat: bool = False) -> Tuple[List[Tuple[float, float]], str]:
     intervals: List[Tuple[float, float]] = []
     notes: List[str] = []
     if registry_path and Path(registry_path).exists():
@@ -143,12 +131,8 @@ def _find_burst_result_dirs(bnname: str, results_root: Optional[Path]) -> List[P
     return candidates
 
 
-def load_burst_metadata(
-    bnname: str,
-    results_root: Optional[Path],
-    meta_file: Optional[Path] = None,
-    data_dir: Optional[Path] = None,
-) -> Dict:
+def load_burst_metadata(bnname: str, results_root: Optional[Path], meta_file: Optional[Path] = None,
+                        data_dir: Optional[Path] = None) -> Dict:
     if meta_file is not None:
         mp = Path(meta_file)
         if not mp.exists():
@@ -262,12 +246,7 @@ def load_summed_nai_events(
         t_full.append(times[(pha >= c0_full) & (pha <= c1_full)])
         t_low.append(times[(pha >= c0_lo) & (pha <= c1_lo)])
         t_high.append(times[(pha >= c0_hi) & (pha <= c1_hi)])
-    return (
-        dets,
-        np.sort(np.concatenate(t_full)),
-        np.sort(np.concatenate(t_low)),
-        np.sort(np.concatenate(t_high)),
-    )
+    return (dets, np.sort(np.concatenate(t_full)), np.sort(np.concatenate(t_low)), np.sort(np.concatenate(t_high)))
 
 
 def fit_polynomial_background(
@@ -291,9 +270,7 @@ def fit_polynomial_background(
     return np.poly1d(coeffs)
 
 
-def segment_stats(
-    events: np.ndarray, poly_bkg: np.poly1d, a: float, b: float
-) -> Tuple[int, float, float, float]:
+def segment_stats(events: np.ndarray, poly_bkg: np.poly1d, a: float, b: float) -> Tuple[int, float, float, float]:
     n_src = int(np.sum((events >= a) & (events < b)))
     grid = np.linspace(a, b, 32)
     bkg_rate = np.maximum(0.0, poly_bkg(grid))
@@ -303,23 +280,11 @@ def segment_stats(
     return n_src, n_bkg, n_net, snr
 
 
-def detect_peak_valley_cuts(
-    events: np.ndarray,
-    poly_bkg: np.poly1d,
-    t_start: float,
-    t_stop: float,
-    dt: Optional[float] = None,
-    smooth_sigma_bins: float = 1.6,
-    min_peak_prominence_sigma: float = 4.5,
-    min_peak_frac: float = 0.05,
-    min_peak_dist_s: Optional[float] = None,
-    min_net_counts: float = 1200.0,
-    min_snr: float = 10.0,
-    min_seg_dt: float = 0.30,
-    single_pulse_split: bool = False,
-    suppress_left_edge_peaks: bool = False,
-    suppress_right_edge_peaks: bool = False,
-) -> Dict:
+def detect_peak_valley_cuts(events: np.ndarray, poly_bkg: np.poly1d, t_start: float, t_stop: float, dt: Optional[float] = None,
+                            smooth_sigma_bins: float = 1.6, min_peak_prominence_sigma: float = 4.5, min_peak_frac: float = 0.05,
+                            min_peak_dist_s: Optional[float] = None, min_net_counts: float = 1200.0, min_snr: float = 10.0,
+                            min_seg_dt: float = 0.30, single_pulse_split: bool = False, suppress_left_edge_peaks: bool = False,
+                            suppress_right_edge_peaks: bool = False) -> Dict:
     """平滑净计数率识别脉冲峰 -> 峰间极小值定位波谷 -> 贪心合并低信噪比残段（严格封闭子窗事件与精确端点）。"""
     t0_f, t1_f = float(t_start), float(t_stop)
     dur = t1_f - t0_f
@@ -384,11 +349,7 @@ def detect_peak_valley_cuts(
         if t0_f + min_seg_dt < tpk < t1_f - min_seg_dt:
             valleys = [tpk]
 
-    raw_bounds = (
-        [t0_f]
-        + sorted(set(v for v in valleys if t0_f + min_seg_dt < v < t1_f - min_seg_dt))
-        + [t1_f]
-    )
+    raw_bounds = ([t0_f] + sorted(set(v for v in valleys if t0_f + min_seg_dt < v < t1_f - min_seg_dt)) + [t1_f])
 
     segs: List[List[float]] = [[raw_bounds[i], raw_bounds[i + 1]] for i in range(len(raw_bounds) - 1)]
     changed = True
@@ -415,48 +376,22 @@ def detect_peak_valley_cuts(
     named_segs = []
     for idx, (a, b) in enumerate(segs, 1):
         n_src, n_bkg, n_net, snr = segment_stats(win_events, poly_bkg, a, b)
-        named_segs.append(
-            {
-                "name": f"seg{idx}",
-                "start": float(a),
-                "stop": float(b),
-                "dt_s": float(b - a),
-                "src_counts": n_src,
-                "bkg_counts": round(n_bkg, 1),
-                "net_counts": round(n_net, 1),
-                "snr": round(snr, 2),
-            }
-        )
+        named_segs.append({"name": f"seg{idx}", "start": float(a), "stop": float(b), "dt_s": float(b - a), "src_counts": n_src,
+                          "bkg_counts": round(n_bkg, 1), "net_counts": round(n_net, 1), "snr": round(snr, 2)})
     if named_segs:
         best_i = max(range(len(named_segs)), key=lambda i: named_segs[i]["net_counts"])
         named_segs[best_i]["name"] = f"seg{best_i + 1}_main"
 
-    return {
-        "dt": dt_eff,
-        "centers": centers,
-        "raw_net_rate": raw_net_rate,
-        "smooth_net": smooth_net,
-        "peak_times": centers[peak_idx] if len(peak_idx) else np.array([], dtype=float),
-        "peak_rates": smooth_net[peak_idx] if len(peak_idx) else np.array([], dtype=float),
-        "segments": named_segs,
-    }
+    return {"dt": dt_eff, "centers": centers, "raw_net_rate": raw_net_rate, "smooth_net": smooth_net,
+            "peak_times": centers[peak_idx] if len(peak_idx) else np.array([], dtype=float),
+            "peak_rates": smooth_net[peak_idx] if len(peak_idx) else np.array([], dtype=float), "segments": named_segs}
 
 
-def detect_cuts_excluding_bti(
-    events: np.ndarray,
-    poly_bkg: np.poly1d,
-    t_start: float,
-    t_stop: float,
-    bti_intervals: Sequence[Tuple[float, float]],
-    dt: Optional[float] = None,
-    smooth_sigma_bins: float = 1.6,
-    min_peak_prominence_sigma: float = 4.5,
-    min_peak_frac: float = 0.05,
-    min_net_counts: float = 1200.0,
-    min_snr: float = 10.0,
-    min_seg_dt: float = 0.30,
-    single_pulse_split: bool = False,
-) -> Dict:
+def detect_cuts_excluding_bti(events: np.ndarray, poly_bkg: np.poly1d, t_start: float, t_stop: float,
+                              bti_intervals: Sequence[Tuple[float, float]], dt: Optional[float] = None,
+                              smooth_sigma_bins: float = 1.6, min_peak_prominence_sigma: float = 4.5,
+                              min_peak_frac: float = 0.05, min_net_counts: float = 1200.0, min_snr: float = 10.0,
+                              min_seg_dt: float = 0.30, single_pulse_split: bool = False) -> Dict:
     """在剔除 BTI 后的各连续干净子窗内独立执行脉冲峰谷切分，并合并光变曲线用于绘图。"""
     dur_full = max(0.1, t_stop - t_start)
     dt_use = dt if dt is not None else float(np.clip(round(dur_full / 140.0 / 0.064) * 0.064, 0.064, 0.512))
@@ -480,21 +415,11 @@ def detect_cuts_excluding_bti(
         touch_left_bti = any(abs(w0 - b1) <= 1e-6 for _, b1 in clipped_bti)
         touch_right_bti = any(abs(w1 - b0) <= 1e-6 for b0, _ in clipped_bti)
         res_w = detect_peak_valley_cuts(
-            events,
-            poly_bkg,
-            w0,
-            w1,
-            dt=min(dt_use, max(0.032, (w1 - w0) / 8.0)) if (w1 - w0) < 6.0 * dt_use else dt_use,
-            smooth_sigma_bins=smooth_sigma_bins,
-            min_peak_prominence_sigma=min_peak_prominence_sigma,
-            min_peak_frac=min_peak_frac,
-            min_peak_dist_s=max(3.0 * dt_use, min(1.8, 0.04 * dur_full)),
-            min_net_counts=min_net_counts,
-            min_snr=min_snr,
-            min_seg_dt=min_seg_dt,
-            single_pulse_split=single_pulse_split,
-            suppress_left_edge_peaks=touch_left_bti,
-            suppress_right_edge_peaks=touch_right_bti,
+            events, poly_bkg, w0, w1, dt=min(dt_use, max(0.032, (w1 - w0) / 8.0)) if (w1 - w0) < 6.0 * dt_use else dt_use,
+            smooth_sigma_bins=smooth_sigma_bins, min_peak_prominence_sigma=min_peak_prominence_sigma,
+            min_peak_frac=min_peak_frac, min_peak_dist_s=max(3.0 * dt_use, min(1.8, 0.04 * dur_full)),
+            min_net_counts=min_net_counts, min_snr=min_snr, min_seg_dt=min_seg_dt, single_pulse_split=single_pulse_split,
+            suppress_left_edge_peaks=touch_left_bti, suppress_right_edge_peaks=touch_right_bti,
         )
         smooth_curves.append((res_w["centers"], res_w["smooth_net"]))
         peak_t_list.append(res_w["peak_times"])
@@ -513,27 +438,14 @@ def detect_cuts_excluding_bti(
             if min(seg["stop"], b1) > max(seg["start"], b0) + 1e-12:
                 raise AssertionError(f"BTI leakage detected: segment {seg} overlaps BTI [{b0}, {b1}]")
 
-    return {
-        "dt": dt_use,
-        "centers": centers_full,
-        "raw_net_rate": raw_full,
-        "smooth_curves": smooth_curves,
-        "peak_times": np.concatenate(peak_t_list) if peak_t_list else np.array([]),
-        "peak_rates": np.concatenate(peak_r_list) if peak_r_list else np.array([]),
-        "segments": all_segs,
-        "clean_windows": clean_windows,
-        "bti_clipped": clipped_bti,
-    }
+    return {"dt": dt_use, "centers": centers_full, "raw_net_rate": raw_full, "smooth_curves": smooth_curves,
+            "peak_times": np.concatenate(peak_t_list) if peak_t_list else np.array([]),
+            "peak_rates": np.concatenate(peak_r_list) if peak_r_list else np.array([]), "segments": all_segs,
+            "clean_windows": clean_windows, "bti_clipped": clipped_bti}
 
 
-def upsert_yaml(
-    yaml_path: Path,
-    bnname: str,
-    active_interval: str,
-    background_interval: str,
-    segments: List[Dict],
-    exclude_intervals: Optional[Sequence[Tuple[float, float]]] = None,
-) -> None:
+def upsert_yaml(yaml_path: Path, bnname: str, active_interval: str, background_interval: str, segments: List[Dict],
+                exclude_intervals: Optional[Sequence[Tuple[float, float]]] = None) -> None:
     if yaml_path.exists():
         data = yaml.safe_load(yaml_path.read_text(encoding="utf-8")) or {}
     else:
@@ -541,14 +453,10 @@ def upsert_yaml(
     bursts = data.get("special_bursts", [])
     if not isinstance(bursts, list):
         bursts = []
-    entry = {
-        "name": bnname,
-        "bnname": bnname,
-        "description": f"{bnname} 自动脉冲峰谷切分 ({len(segments)} 段" + (", 已避开 BTI)" if exclude_intervals else ")"),
-        "active_interval": active_interval,
-        "background_interval": background_interval,
-        "time_segments": [{"name": s["name"], "start": s["start"], "stop": s["stop"]} for s in segments],
-    }
+    entry = {"name": bnname, "bnname": bnname,
+             "description": f"{bnname} 自动脉冲峰谷切分 ({len(segments)} 段" + (", 已避开 BTI)" if exclude_intervals else ")"),
+             "active_interval": active_interval, "background_interval": background_interval,
+             "time_segments": [{"name": s["name"], "start": s["start"], "stop": s["stop"]} for s in segments]}
     if exclude_intervals:
         entry["exclude_intervals"] = [f"{a:g}-{b:g}" for a, b in exclude_intervals]
     replaced = False
@@ -564,18 +472,8 @@ def upsert_yaml(
     yaml_path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
 
 
-def plot_pulse_cuts(
-    bnname: str,
-    nai_dets: List[str],
-    t_low: np.ndarray,
-    t_high: np.ndarray,
-    poly_low: np.poly1d,
-    poly_high: np.poly1d,
-    res: Dict,
-    t_start: float,
-    t_stop: float,
-    out_png: Path,
-) -> None:
+def plot_pulse_cuts(bnname: str, nai_dets: List[str], t_low: np.ndarray, t_high: np.ndarray, poly_low: np.poly1d,
+                    poly_high: np.poly1d, res: Dict, t_start: float, t_stop: float, out_png: Path) -> None:
     dt = res["dt"]
     edges = np.arange(t_start, t_stop + 0.5 * dt, dt)
     if len(edges) < 6:
@@ -648,12 +546,8 @@ def plot_pulse_cuts(
 
 
 def process_burst(bnname: str, args) -> List[Dict]:
-    meta = load_burst_metadata(
-        bnname,
-        getattr(args, "results_root", None),
-        meta_file=getattr(args, "meta_file", None),
-        data_dir=getattr(args, "data_dir", None),
-    )
+    meta = load_burst_metadata(bnname, getattr(args, "results_root", None), meta_file=getattr(args, "meta_file", None),
+                               data_dir=getattr(args, "data_dir", None))
     active_str = str(meta.get("active_interval") or "").strip()
     bkg_str = str(getattr(args, "background_interval", None) or meta.get("background_interval") or "").strip()
     act = parse_intervals(active_str)
@@ -685,28 +579,18 @@ def process_burst(bnname: str, args) -> List[Dict]:
     poly_low = fit_polynomial_background(t_low, bkg_intervals, dt_bkg)
     poly_high = fit_polynomial_background(t_high, bkg_intervals, dt_bkg)
 
-    res = detect_cuts_excluding_bti(
-        t_full, poly_full, t_start, t_stop,
-        bti_intervals=bti_intervals,
-        dt=args.dt, smooth_sigma_bins=args.smooth_sigma,
-        min_peak_prominence_sigma=args.prom_sigma, min_peak_frac=args.min_peak_frac,
-        min_net_counts=args.min_net_counts, min_snr=args.min_snr, min_seg_dt=args.min_seg_dt,
-        single_pulse_split=args.single_pulse_split,
-    )
+    res = detect_cuts_excluding_bti(t_full, poly_full, t_start, t_stop, bti_intervals=bti_intervals,
+                                    dt=args.dt, smooth_sigma_bins=args.smooth_sigma,
+                                    min_peak_prominence_sigma=args.prom_sigma, min_peak_frac=args.min_peak_frac,
+                                    min_net_counts=args.min_net_counts, min_snr=args.min_snr, min_seg_dt=args.min_seg_dt,
+                                    single_pulse_split=args.single_pulse_split)
 
     out_png = args.out_dir / f"{bnname}_pulse_cuts.png"
     plot_pulse_cuts(bnname, nai_dets, t_low, t_high, poly_low, poly_high, res, t_start, t_stop, out_png)
     upsert_yaml(args.yaml_out, bnname, f"{t_start:g}-{t_stop:g}", bkg_str, res["segments"], res.get("bti_clipped"))
-    return [
-        {
-            "bnname": bnname,
-            "nai_dets": ",".join(nai_dets),
-            "bti_excluded": ";".join(f"{a:g}-{b:g}" for a, b in res.get("bti_clipped", [])),
-            **s,
-            "png": str(out_png),
-        }
-        for s in res["segments"]
-    ]
+    return [{"bnname": bnname, "nai_dets": ",".join(nai_dets),
+            "bti_excluded": ";".join(f"{a:g}-{b:g}" for a, b in res.get("bti_clipped", [])), **s,
+            "png": str(out_png)} for s in res["segments"]]
 
 
 def add_pulse_slicing_arguments(ap: argparse.ArgumentParser) -> argparse.ArgumentParser:

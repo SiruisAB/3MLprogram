@@ -26,10 +26,7 @@ except ModuleNotFoundError:  # pragma: no cover
 logg = logging.getLogger("threeML")
 
 
-def _determine_time_interval_and_position(
-    bnname: str,
-    df_catalog: pd.DataFrame,
-) -> Tuple[float, float, float, float]:
+def _determine_time_interval_and_position(bnname: str, df_catalog: pd.DataFrame) -> Tuple[float, float, float, float]:
     row = df_catalog.loc[bnname]
 
     if float(row["t90_start"]) < 0:
@@ -46,11 +43,7 @@ def _determine_time_interval_and_position(
     return t0, t1, ra, dec
 
 
-def _determine_time_bins(
-    t0: float,
-    t1: float,
-    fixed_num_time_bins: Optional[int] = None,
-) -> Tuple[np.ndarray, int, float]:
+def _determine_time_bins(t0: float, t1: float, fixed_num_time_bins: Optional[int] = None) -> Tuple[np.ndarray, int, float]:
     duration = t1 - t0
 
     if fixed_num_time_bins is None or fixed_num_time_bins <= 0:
@@ -68,63 +61,40 @@ def _determine_time_bins(
     raise AssertionError("fixed_num_time_bins validation is unreachable")
 
 
-def _build_time_bins_list(
-    bnname: str,
-    t0: float,
-    t1: float,
-    fixed_num_time_bins: Optional[int] = None,
-) -> Tuple[List[np.ndarray], int, float]:
+def _build_time_bins_list(bnname: str, t0: float, t1: float,
+                          fixed_num_time_bins: Optional[int] = None) -> Tuple[List[np.ndarray], int, float]:
     """
     与 :func:`analyze_grb` 一致的时间 bin 边序列列表。
 
     每个元素是一条 bin 边序列 ``[edge0, edge1, …]``，不是边本身的平铺列表。
     """
-    time_bins, num_time_bins, duration = _determine_time_bins(
-        t0,
-        t1,
-        fixed_num_time_bins=fixed_num_time_bins,
-    )
+    time_bins, num_time_bins, duration = _determine_time_bins(t0, t1, fixed_num_time_bins=fixed_num_time_bins)
     time_bins_list: List[np.ndarray] = [time_bins]
 
     # 显式指定 fixed_num_time_bins 时（群体统一 1 bin 批次）走通用逻辑，
     # 硬编码分段仅在自适应模式（fixed_num_time_bins=None）下生效。
     if bnname == "bn231129799" and fixed_num_time_bins is None:
-        edges_231129 = np.array(
-            [0.1, 1, 3, 4.5, 6.2, 8.5],
-            dtype=float,
-        )
+        edges_231129 = np.array([0.1, 1, 3, 4.5, 6.2, 8.5], dtype=float)
         time_bins_list = [edges_231129]
         num_time_bins = len(edges_231129) - 1
         duration = float(edges_231129[-1] - edges_231129[0])
 
     if bnname == "bn250313607" and fixed_num_time_bins is None:
-        time_bins_list = [
-            np.array([1.09, 3, 7, 10, 15, 25]),
-            np.array([260, 270, 276, 285, 299]),
-        ]
+        time_bins_list = [np.array([1.09, 3, 7, 10, 15, 25]), np.array([260, 270, 276, 285, 299])]
         num_time_bins = sum(len(tb) - 1 for tb in time_bins_list)
         duration = float(time_bins_list[-1][-1] - time_bins_list[0][0])
 
     return time_bins_list, num_time_bins, duration
 
 
-def _build_lat_analysis_segments(
-    bnname: str,
-    t0: float,
-    t1: float,
-    fixed_num_time_bins: Optional[int] = None,
-) -> List[Dict[str, Any]]:
+def _build_lat_analysis_segments(bnname: str, t0: float, t1: float,
+                                 fixed_num_time_bins: Optional[int] = None) -> List[Dict[str, Any]]:
     """
     生成 LAT 瞬态分析时段：各 GBM 时间 bin + 每段边序列的全程区间。
 
     返回元素含 ``tstart``、``tstop``、``tag``（用于输出文件名后缀）。
     """
-    time_bins_list, _, _ = _build_time_bins_list(
-        bnname,
-        t0,
-        t1,
-        fixed_num_time_bins=fixed_num_time_bins,
-    )
+    time_bins_list, _, _ = _build_time_bins_list(bnname, t0, t1, fixed_num_time_bins=fixed_num_time_bins)
 
     def _fmt_time(t: float) -> str:
         return f"{float(t):.2f}".rstrip("0").rstrip(".")
@@ -137,33 +107,15 @@ def _build_lat_analysis_segments(
         if key in seen:
             return
         seen.add(key)
-        segments.append(
-            {
-                "tstart": float(tstart),
-                "tstop": float(tstop),
-                "tag": tag,
-            }
-        )
+        segments.append({"tstart": float(tstart), "tstop": float(tstop), "tag": tag})
 
     for block_idx, tb in enumerate(time_bins_list):
         for i in range(len(tb) - 1):
             t0_i, t1_i = float(tb[i]), float(tb[i + 1])
-            _add(
-                t0_i,
-                t1_i,
-                f"bin_{_fmt_time(t0_i)}_{_fmt_time(t1_i)}",
-            )
+            _add(t0_i, t1_i, f"bin_{_fmt_time(t0_i)}_{_fmt_time(t1_i)}")
         if len(tb) > 2:
-            block_tag = (
-                f"full_block{block_idx + 1}"
-                if len(time_bins_list) > 1
-                else "full"
-            )
-            _add(
-                float(tb[0]),
-                float(tb[-1]),
-                f"{block_tag}_{_fmt_time(tb[0])}_{_fmt_time(tb[-1])}",
-            )
+            block_tag = (f"full_block{block_idx + 1}" if len(time_bins_list) > 1 else "full")
+            _add(float(tb[0]), float(tb[-1]), f"{block_tag}_{_fmt_time(tb[0])}_{_fmt_time(tb[-1])}")
 
     return segments
 
@@ -182,11 +134,7 @@ def _build_background_interval_string(row: pd.Series) -> str:
     return f"{t2}-{t3},{t4}-{t5}"
 
 
-def _build_lat_gcn_t95_segments(
-    t0_core: float,
-    t1_core: float,
-    t95: float,
-) -> List[Dict[str, Any]]:
+def _build_lat_gcn_t95_segments(t0_core: float, t1_core: float, t95: float) -> List[Dict[str, Any]]:
     """Return LAT analysis segments split at the GCN T95 boundary.
 
     If ``t95`` lies strictly inside ``[t0_core, t1_core]``, return two segments.
@@ -198,37 +146,16 @@ def _build_lat_gcn_t95_segments(
     t95 = float(t95)
 
     if t1_core < t0_core:
-        raise ValueError(
-            f"Invalid LAT analysis window: t1_core ({t1_core}) < t0_core ({t0_core})"
-        )
+        raise ValueError(f"Invalid LAT analysis window: t1_core ({t1_core}) < t0_core ({t0_core})")
 
     if not np.isfinite(t95) or t95 <= t0_core or t95 >= t1_core:
-        return [
-            {
-                "tstart": t0_core,
-                "tstop": t1_core,
-                "tag": "analysis_full",
-            }
-        ]
+        return [{"tstart": t0_core, "tstop": t1_core, "tag": "analysis_full"}]
 
-    return [
-        {
-            "tstart": t0_core,
-            "tstop": t95,
-            "tag": "gcn_t0_t95",
-        },
-        {
-            "tstart": t95,
-            "tstop": t1_core,
-            "tag": "gcn_t95_t1",
-        },
-    ]
+    return [{"tstart": t0_core, "tstop": t95, "tag": "gcn_t0_t95"}, {"tstart": t95, "tstop": t1_core, "tag": "gcn_t95_t1"}]
 
 
 def resolve_active_interval_from_special_and_catalog(
-    special_time_segments: Optional[Sequence[Dict[str, Any]]],
-    catalog_row: Optional[pd.Series],
-    active_interval: str,
+    special_time_segments: Optional[Sequence[Dict[str, Any]]], catalog_row: Optional[pd.Series], active_interval: str,
 ) -> str:
     """Resolve the GBM source interval from special-burst metadata and catalog defaults.
 
@@ -273,13 +200,7 @@ def _normalize_background_interval(value: str | Sequence[str]) -> tuple[str, ...
     return tuple(part.strip() for part in text.split(",") if part.strip())
 
 
-def _build_cspec_background(
-    det: str,
-    cspec: str,
-    rsp: str,
-    background_parts: Sequence[str],
-    out_h5: str,
-) -> None:
+def _build_cspec_background(det: str, cspec: str, rsp: str, background_parts: Sequence[str], out_h5: str) -> None:
     """用 cspec 拟合本底并落盘，供随后的 TTE 复用。
 
     默认交给 threeML 自动定阶；但短暴的 cspec 时间 bin 太少时，自动定阶分支里
@@ -291,12 +212,7 @@ def _build_cspec_background(
     for poly_order in (None, 2, 3):
         try:
             extra = {} if poly_order is None else {"poly_order": poly_order}
-            ts = TimeSeriesBuilder.from_gbm_cspec_or_ctime(
-                det,
-                cspec_or_ctime_file=cspec,
-                rsp_file=rsp,
-                **extra,
-            )
+            ts = TimeSeriesBuilder.from_gbm_cspec_or_ctime(det, cspec_or_ctime_file=cspec, rsp_file=rsp, **extra)
             ts.set_background_interval(*background_parts)
             ts.save_background(out_h5, overwrite=True)
             if poly_order is not None:
@@ -309,17 +225,9 @@ def _build_cspec_background(
     raise RuntimeError(f"{det}: cspec 本底拟合始终失败: {last_exc}") from last_exc
 
 
-def _build_gbm_plugin_for_detector(
-    det: str,
-    grb_dir: str,
-    background_interval: str | Sequence[str],
-    bin_start: float,
-    bin_end: float,
-    source_interval: str,
-    time_series: Dict[str, TimeSeriesBuilder],
-    output_dir: Optional[str] = None,
-    file_tag: Optional[str] = None,
-) -> Optional[OGIPLike]:
+def _build_gbm_plugin_for_detector(det: str, grb_dir: str, background_interval: str | Sequence[str], bin_start: float,
+                                   bin_end: float, source_interval: str, time_series: Dict[str, TimeSeriesBuilder],
+                                   output_dir: Optional[str] = None, file_tag: Optional[str] = None) -> Optional[OGIPLike]:
     tte = ""
     cspec = ""
     # 同一探测器常有多份响应矩阵：较新的 .rsp2 与早期的 .rsp，各自还有多个
@@ -330,18 +238,10 @@ def _build_gbm_plugin_for_detector(
     # 按序回退重试。
     # 不能用 find_files_any：它只返回第一个有命中的扩展名，存在 .rsp2 时永远
     # 看不到 .rsp。
-    rsp_candidates = [
-        f
-        for f in find_files(grb_dir, ".rsp2") + find_files(grb_dir, ".rsp")
-        if f"_cspec_{det}_" in f
-    ]
+    rsp_candidates = [f for f in find_files(grb_dir, ".rsp2") + find_files(grb_dir, ".rsp") if f"_cspec_{det}_" in f]
     try:
-        tte = next(
-            f for f in find_files(grb_dir, ".fit") if f"_tte_{det}_" in f
-        )
-        cspec = next(
-            f for f in find_files(grb_dir, ".pha") if f"_cspec_{det}_" in f
-        )
+        tte = next(f for f in find_files(grb_dir, ".fit") if f"_tte_{det}_" in f)
+        cspec = next(f for f in find_files(grb_dir, ".pha") if f"_cspec_{det}_" in f)
     except StopIteration as exc:  # noqa: BLE001
         log(f"警告: 未能找到 {det} 的必要文件: {exc}")
         log(f"tte: {tte}")
@@ -389,27 +289,14 @@ def _build_gbm_plugin_for_detector(
             log(f"tte: {tte}")
             log(f"cspec: {cspec}")
             try:
-                return _build_plugin_with_rsp(
-                    det=det,
-                    rsp=rsp,
-                    tte=tte,
-                    cspec=cspec,
-                    background_parts=background_parts,
-                    bin_start=bin_start,
-                    bin_end=bin_end,
-                    source_interval=source_interval,
-                    time_series=time_series,
-                    file_tag=file_tag,
-                )
+                return _build_plugin_with_rsp(det=det, rsp=rsp, tte=tte, cspec=cspec, background_parts=background_parts,
+                                              bin_start=bin_start, bin_end=bin_end, source_interval=source_interval,
+                                              time_series=time_series, file_tag=file_tag)
             except Exception as exc:  # noqa: BLE001
                 last_exc = exc
                 # 这一份用不了：清掉该探测器的缓存，否则下一轮会直接复用它
                 time_series.pop(det, None)
-                log(
-                    f"警告: 探测器 {det} 用 {Path(rsp).name} 构建失败"
-                    f"（{type(exc).__name__}: {str(exc) or '无提示信息'}），"
-                    "改用下一份响应矩阵重试"
-                )
+                log(f"警告: 探测器 {det} 用 {Path(rsp).name} 构建失败" f"（{type(exc).__name__}: {str(exc) or '无提示信息'}），" "改用下一份响应矩阵重试")
         log(
             f"警告: 探测器 {det} 的 {len(rsp_candidates)} 份响应矩阵都无法覆盖"
             f" {source_interval}（最后错误 {type(last_exc).__name__}: "
@@ -428,18 +315,9 @@ def _gbm_pha_stem(det: str, start: float, stop: float, tag: Optional[str] = None
     return f"gbm_tte_{det}_{suffix}"
 
 
-def _build_plugin_with_rsp(
-    det: str,
-    rsp: str,
-    tte: str,
-    cspec: str,
-    background_parts: Sequence[str],
-    bin_start: float,
-    bin_end: float,
-    source_interval: str,
-    time_series: Dict[str, TimeSeriesBuilder],
-    file_tag: Optional[str] = None,
-) -> OGIPLike:
+def _build_plugin_with_rsp(det: str, rsp: str, tte: str, cspec: str, background_parts: Sequence[str], bin_start: float,
+                           bin_end: float, source_interval: str, time_series: Dict[str, TimeSeriesBuilder],
+                           file_tag: Optional[str] = None) -> OGIPLike:
     """用指定响应矩阵构建探测器插件。
 
     失败即抛异常，由 _build_gbm_plugin_for_detector 决定要不要换一份响应矩阵
@@ -449,21 +327,10 @@ def _build_plugin_with_rsp(
     ts_tte = time_series.get(det)
     if ts_tte is None:
         log(f"background_interval: {background_parts}")
-        _build_cspec_background(
-            det,
-            cspec=cspec,
-            rsp=rsp,
-            background_parts=background_parts,
-            out_h5=f"{det}_bkg.h5",
-        )
+        _build_cspec_background(det, cspec=cspec, rsp=rsp, background_parts=background_parts, out_h5=f"{det}_bkg.h5")
 
-        ts_tte = TimeSeriesBuilder.from_gbm_tte(
-            det,
-            tte_file=tte,
-            rsp_file=rsp,
-            restore_background=f"{det}_bkg.h5",
-            poly_order=-1,
-        )
+        ts_tte = TimeSeriesBuilder.from_gbm_tte(det, tte_file=tte, rsp_file=rsp, restore_background=f"{det}_bkg.h5",
+                                                poly_order=-1)
         restored_bkg = None
         try:
             if hasattr(ts_tte, "get_background_parameters"):
@@ -475,11 +342,7 @@ def _build_plugin_with_rsp(
                 ts_tte.set_background_interval(*background_parts)
             except Exception as exc:  # noqa: BLE001
                 # 仅在 h5 未能还原多项式时才尝试用 TTE 重拟合本底。
-                log(
-                    f"警告: 探测器 {det} 的 TTE 本底重拟合失败"
-                    f"（{type(exc).__name__}: {exc}），"
-                    "本底沿用已还原的 cspec 拟合结果"
-                )
+                log(f"警告: 探测器 {det} 的 TTE 本底重拟合失败" f"（{type(exc).__name__}: {exc}），" "本底沿用已还原的 cspec 拟合结果")
         time_series[det] = ts_tte
 
     try:
@@ -488,10 +351,7 @@ def _build_plugin_with_rsp(
     except Exception as exc:  # noqa: BLE001
         # 单次失败未必致命——write_pha_from_binner 之后会用实际 bin 再试一次，
         # 所以这里仍只告警；真正用不了会在下面抛出并触发回退。
-        log(
-            "警告: 无法为探测器 "
-            f"{det} 设置活动时间间隔 {source_interval}: {exc}"
-        )
+        log("警告: 无法为探测器 " f"{det} 设置活动时间间隔 {source_interval}: {exc}")
 
     try:
         fig = ts_tte.view_lightcurve(bin_start, bin_end, dt=0.02)
@@ -499,28 +359,14 @@ def _build_plugin_with_rsp(
     except Exception as exc:  # noqa: BLE001
         log(f"无法创建时间序列图，跳过探测器 {det}: {exc}")
 
-    ts_tte.create_time_bins(
-        start=[bin_start],
-        stop=[bin_end],
-        method="custom",
-    )
+    ts_tte.create_time_bins(start=[bin_start], stop=[bin_end], method="custom")
     logg.info("创建时间bins: %.2f-%.2f", bin_start, bin_end)
 
     pha_stem = _gbm_pha_stem(det, bin_start, bin_end, file_tag)
 
-    ts_tte.write_pha_from_binner(
-        file_name=pha_stem,
-        overwrite=True,
-        force_rsp_write=True,
-    )
+    ts_tte.write_pha_from_binner(file_name=pha_stem, overwrite=True, force_rsp_write=True)
 
-    plugin = OGIPLike(
-        det,
-        f"{pha_stem}.pha",
-        f"{pha_stem}_bak.pha",
-        f"{pha_stem}.rsp",
-        spectrum_number=1,
-    )
+    plugin = OGIPLike(det, f"{pha_stem}.pha", f"{pha_stem}_bak.pha", f"{pha_stem}.rsp", spectrum_number=1)
 
     if det.startswith("b"):
         if hasattr(plugin, 'energy_boundaries') and len(plugin.energy_boundaries) > 1 and len(plugin.energy_boundaries[1]) > 0:
@@ -540,15 +386,9 @@ def _build_plugin_with_rsp(
 
 
 
-def apply_effective_area_correction(
-    plugins: Sequence[object],
-    detectors: Sequence[str],
-    *,
-    enabled: bool = True,
-    bounds: Sequence[float] = (0.8, 1.2),
-    prior: str = "gaussian",
-    sigma: float = 0.05,
-) -> Optional[str]:
+def apply_effective_area_correction(plugins: Sequence[object], detectors: Sequence[str], *, enabled: bool = True,
+                                    bounds: Sequence[float] = (0.8, 1.2), prior: str = "gaussian",
+                                    sigma: float = 0.05) -> Optional[str]:
     """为多探测器联合拟合开启非参考探测器的有效面积交叉定标常数。
 
     以净计数最高的 NaI 探测器（若无 NaI 则取首个可用探测器）作为固定参考（常数 1.0），
@@ -581,19 +421,11 @@ def apply_effective_area_correction(
     for idx, (det, plugin) in enumerate(zip(detectors, plugins)):
         if idx == ref_idx or not hasattr(plugin, "use_effective_area_correction"):
             continue
-        plugin.use_effective_area_correction(
-            min_value=lo,
-            max_value=hi,
-            use_gaussian_prior=use_gauss,
-            mu=1.0,
-            sigma=float(sigma),
-        )
+        plugin.use_effective_area_correction(min_value=lo, max_value=hi, use_gaussian_prior=use_gauss, mu=1.0,
+                                             sigma=float(sigma))
         calibrated.append(str(det))
 
     if calibrated:
         prior_label = f"N(1.0,{sigma:g})" if use_gauss else "U"
-        log(
-            f"有效面积交叉定标已启用: 参考={ref_det} (=1.0), "
-            f"自由定标={','.join(calibrated)} ({prior_label} in [{lo:g}, {hi:g}])"
-        )
+        log(f"有效面积交叉定标已启用: 参考={ref_det} (=1.0), " f"自由定标={','.join(calibrated)} ({prior_label} in [{lo:g}, {hi:g}])")
     return ref_det

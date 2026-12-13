@@ -60,12 +60,8 @@ def connect_ftp() -> FTP_TLS:
     return ftp
 
 
-def get_joint_target_list(
-    csv_path: Path = DEFAULT_LAT_CSV,
-    gbm_xls: Path = DEFAULT_GBM_XLS,
-    year_from: int = DEFAULT_JOINT_YEAR_FROM,
-    year_to: Optional[int] = None,
-) -> List[str]:
+def get_joint_target_list(csv_path: Path = DEFAULT_LAT_CSV, gbm_xls: Path = DEFAULT_GBM_XLS,
+                          year_from: int = DEFAULT_JOINT_YEAR_FROM, year_to: Optional[int] = None) -> List[str]:
     """Read LAT and GBM catalogs and return shared GRB trigger names."""
     df_lat = pd.read_csv(csv_path)
     lat_col = next((c for c in df_lat.columns if "bnname" in c.lower() or "grbname" in c.lower()), None)
@@ -192,12 +188,8 @@ def _list_https_files(dir_url: str, http_session: requests.Session, timeout: flo
     return files
 
 
-def download_single_burst_https(
-    bnname: str,
-    save_dir: Path,
-    http_session: Optional[requests.Session] = None,
-    timeout: float = 60.0,
-) -> Path:
+def download_single_burst_https(bnname: str, save_dir: Path, http_session: Optional[requests.Session] = None,
+                                timeout: float = 60.0) -> Path:
     """Download Fermi-GBM burst products via HEASARC HTTPS mirror (port 443)."""
     bnname = normalize_bnname(bnname)
     year = extract_year_from_bnname(bnname)
@@ -239,11 +231,7 @@ def download_single_burst_https(
             sess.close()
     return local_dir
 
-def download_target_list(
-    burst_list: Iterable[str],
-    save_dir: Path = DEFAULT_SAVE_DIR,
-    protocol: str = "auto",
-) -> None:
+def download_target_list(burst_list: Iterable[str], save_dir: Path = DEFAULT_SAVE_DIR, protocol: str = "auto") -> None:
     burst_list = list(burst_list)
     if not burst_list:
         print("没有可下载的目标 GRB。")
@@ -304,12 +292,8 @@ def resolve_targets(args: argparse.Namespace) -> List[str]:
     if args.list_path:
         return load_targets_from_file(Path(args.list_path))
     if args.joint or (not args.bnname and not args.list_path):
-        return get_joint_target_list(
-            csv_path=Path(args.csv_path),
-            gbm_xls=Path(args.gbm_xls),
-            year_from=args.year_from,
-            year_to=args.year_to,
-        )
+        return get_joint_target_list(csv_path=Path(args.csv_path), gbm_xls=Path(args.gbm_xls), year_from=args.year_from,
+                                     year_to=args.year_to)
     return []
 
 

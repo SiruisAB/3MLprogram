@@ -9,12 +9,8 @@ from typing import Optional, Sequence
 
 
 def add_cospatial_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
-    parser.add_argument(
-        "--task",
-        choices=("theory", "bayesian", "fullsample", "real-joint"),
-        default="theory",
-        help="Which co-spatiality workflow stage to execute.",
-    )
+    parser.add_argument("--task", choices=("theory", "bayesian", "fullsample", "real-joint"), default="theory",
+                        help="Which co-spatiality workflow stage to execute.")
     parser.add_argument("--out-dir", type=Path, default=None, help="Output directory for tables/figures/CSVs.")
     parser.add_argument("--root", type=Path, default=None, help="Workspace root containing GBM_data / results_pop_joint_v8.")
     parser.add_argument("--data-root", type=Path, default=None, help="LAT catalog root directory (for fullsample).")
