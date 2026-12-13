@@ -1,5 +1,21 @@
 # 修改记录 / CHANGELOG
 
+## 2026-12-13 — GRB 230812B 基准审计缺陷与科学先验/交叉定标全面修复
+
+**工程与开箱可用性修复**：
+- `gbm_selector.py` + `gbm_detector_selection.py`：随仓库内联探测器几何选择模块并做相对导入回退，移除外部隐藏依赖；
+- `lat_extended_three_ml.py`：将 `GtBurst.dataHandling` 与 `threeML` 延后至运行期导入，无 Fermitools 环境也可导入并与核心数学单测协同工作；
+- `pulse_slicing.py`：兼容按 `grb_name`（如 `GRB230812B/`）或 `bnname` 查找 `run_metadata.json`，并支持目录表/`special_bursts.yaml` 回退与 `--meta-file`/`--background-interval` 参数；修复被 BTI 截断壁误标为伪峰的问题；
+- `gbm_download.py`：新增 HEASARC HTTPS 下载（`--protocol auto|https|ftp`，默认 HTTPS 优先回退 FTPS），统一兼容 `GBMcatolog.xls`/`GBMcatalog.xls` 路径；
+- `config.py` / `session.py` / `pipeline.py`：环境变量可配路径（`GRB_DATA_DIR`/`GRB_RESULT_ROOT`/`GRB_CATALOG_XLS`）；补全 `run_overrides_from_config()` 漏透传 `model_fit_timeout_s` 及 `effective_area_*`；补齐 `--models`、`--model-timeout-s`、`--effective-area-correction`、`--dry-run`、`--check-env`、`--show-config` 并同步 `说明文档.md`；
+- `gbm_core.py`：多分段写 `gbm_tte_{det}_{tag}.pha` 防覆写；已从 `h5` 还原多项式时跳过冗余 TTE 本底重拟合。
+
+**物理先验、交叉定标、统计告警与 BTI 可视化修复（经 GRB 230812B `bn230812790` 实测验证）**：
+- `modelbuild.py`：`Band.xp` 先验从 `(100, 2000)` 放宽至 `(10, 5000)` keV（`gbm+lat` 扩展至 `(10, 10000)` keV）；修正 `band+bb+pl` 黑体 `K` 先验为 `Log_uniform_prior(1e-9, 1e1)`；
+- `gbm_core.py` + `project.py` + `bayesian_fit.py`：多探测器默认开启非参考探测器 `use_effective_area_correction(0.8, 1.2, use_gaussian_prior=True, mu=1.0, sigma=0.05)`（最高净计数 NaI 固定 1.0），并在 `discrete_spectr` 与逐样本 `fBB` 中过滤 `GRB.spectrum.*` 以隔离 `cons_*` 扰动；
+- `project.py` + `bayesian_fit.py`：拆分采样超时与后处理宽限期（采样完成后 `Propagating errors`/绘图不再被误杀）；摘要新增 `DIC`、`dic_anomaly`、`boundary_warnings`（已解包 `astromodels.Parameter.value`）与 `effective_area_factors`；
+- `lightcurves.py`：主流程光变曲线扣除官方 BTI 区域内的浅绿底色并复用斜线灰底标注 `BTI excluded`，分段字母避让面板右上角图例框。
+
 ## 2026-11-18 — FBB/fBB 改为后验样本估计（修复 fBB>1 伪影）
 
 **改动文件**：`grb_project/bayesian_fit.py`（备份：`bayesian_fit.py.bak_fbb_posterior_20261118`）

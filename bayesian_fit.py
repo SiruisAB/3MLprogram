@@ -55,6 +55,59 @@ def _counts_plot_min_rates(
     return rates
 
 
+def _collect_boundary_warnings(model, param_dict: Dict[str, object], tol_frac: float = 0.01) -> list[str]:
+    """检测自由参数中位值是否贴近先验或硬边界（默认 <1% 跨度）。"""
+    warnings_out: list[str] = []
+    free_params = getattr(model, "free_parameters", {}) or {}
+    for pname, pobj in free_params.items():
+        prior = getattr(pobj, "prior", None)
+        lo = getattr(prior, "lower_bound", None)
+        hi = getattr(prior, "upper_bound", None)
+        if lo is None:
+            lo = getattr(pobj, "min_value", None)
+        if hi is None:
+            hi = getattr(pobj, "max_value", None)
+        lo = getattr(lo, "value", lo)
+        hi = getattr(hi, "value", hi)
+        if lo is None or hi is None:
+            continue
+        try:
+            lo_f = float(lo)
+            hi_f = float(hi)
+        except (TypeError, ValueError):
+            continue
+        if not (np.isfinite(lo_f) and np.isfinite(hi_f) and hi_f > lo_f):
+            continue
+        clean_name = str(pname).replace(":", "_").replace("+", "_").replace(" ", "_")
+        val_raw = param_dict.get(f"{clean_name}_value", getattr(pobj, "value", None))
+        val_raw = getattr(val_raw, "value", val_raw)
+        try:
+            val = float(val_raw)
+        except (TypeError, ValueError):
+            continue
+        if not np.isfinite(val):
+            continue
+        prior_name = type(prior).__name__.lower() if prior is not None else ""
+        use_log = ("log" in prior_name) and lo_f > 0 and hi_f > 0
+        if use_log:
+            val_pos = max(val, lo_f)
+            span = np.log10(hi_f) - np.log10(lo_f)
+            if span <= 0:
+                continue
+            d_lo = (np.log10(val_pos) - np.log10(lo_f)) / span
+            d_hi = (np.log10(hi_f) - np.log10(min(val_pos, hi_f))) / span
+        else:
+            span = hi_f - lo_f
+            d_lo = (val - lo_f) / span
+            d_hi = (hi_f - val) / span
+        short_name = str(pname).split("GRB.spectrum.main.")[-1]
+        if d_lo < tol_frac:
+            warnings_out.append(f"{short_name}={val:.4g}@{lo_f:.4g}(low)")
+        elif d_hi < tol_frac:
+            warnings_out.append(f"{short_name}={val:.4g}@{hi_f:.4g}(high)")
+    return warnings_out
+
+
 def _run_bayesian_analysis_for_model(
     model_str: str,
     grb_name: str,
@@ -72,6 +125,7 @@ def _run_bayesian_analysis_for_model(
     analysis_mode: str,
     requested_analysis_mode: Optional[str] = None,
     plot_style: Optional[dict] = None,
+    sampling_done_callback=None,
 ) -> Dict:
     from grb_project.modelbuild import Blackbody, build_model
     from .separate_spectr import discrete_spectr
@@ -154,6 +208,8 @@ def _run_bayesian_analysis_for_model(
         finally:
             _pma.Analyzer = _OrigAnalyzer
         bs.restore_median_fit()
+        if sampling_done_callback is not None:
+            sampling_done_callback()
         _lnz_out = bs.sampler.log_marginal_likelihood
     elif _sampler_name == "emcee":
         _n_iter = int(os.environ.get("GRB_EMCEE_ITER", "20000"))
@@ -162,6 +218,8 @@ def _run_bayesian_analysis_for_model(
         bs.sampler.setup(n_iterations=_n_iter, n_burn_in=_n_burn,
                          n_walkers=_n_walkers)
         bs.sample(quiet=True)
+        if sampling_done_callback is not None:
+            sampling_done_callback()
         # emcee 不产 lnZ: 标记 NaN, 汇总流程里 BIC 仍可用
         _lnz_out = float("nan")
     else:
@@ -203,6 +261,8 @@ def _run_bayesian_analysis_for_model(
             )
             bs.sample(quiet=_dynesty_quiet)
         bs.restore_median_fit()
+        if sampling_done_callback is not None:
+            sampling_done_callback()
         _lnz_out = None
 
     log_marginal_likelihood = (_lnz_out
@@ -302,12 +362,18 @@ def _run_bayesian_analysis_for_model(
     except Exception as exc:  # noqa: BLE001
         logg.error("警告: 绘制 nF 模型+残差图失败: %s", exc)
 
+    has_spec_prefix = any(str(nm).startswith("GRB.spectrum.") for nm in parameters)
+    spectral_parameter_values = (
+        [val for nm, val in zip(parameters, parameter_values) if str(nm).startswith("GRB.spectrum.")]
+        if has_spec_prefix
+        else parameter_values
+    )
     try:
         discrete_spectr(
             fluence_plugins=plugins,
             lat=lat_plugin,
             model_str=model_str,
-            parameter_values=parameter_values,
+            parameter_values=spectral_parameter_values,
             bs=bs,
             result_dir=result_dir,
             bnname=bnname,
@@ -322,8 +388,20 @@ def _run_bayesian_analysis_for_model(
         logg.error("警告: 绘制分离谱失败: %s", exc)
 
     stat_frame = bs.results.get_statistic_measure_frame()
-    aic = stat_frame["statistical measures"]["AIC"]
-    bic = stat_frame["statistical measures"]["BIC"]
+    stat_measures = stat_frame["statistical measures"]
+    aic = stat_measures["AIC"]
+    bic = stat_measures["BIC"]
+    raw_dic = stat_measures.get("DIC", float("nan")) if hasattr(stat_measures, "get") else float("nan")
+    try:
+        dic = float(raw_dic)
+    except (TypeError, ValueError):
+        dic = float("nan")
+    dic_anomaly = bool(
+        (not np.isfinite(dic))
+        or (np.isfinite(aic) and (abs(dic - float(aic)) > 1000.0 or dic < -5.0 * max(1.0, abs(float(aic)))))
+    )
+    if dic_anomaly:
+        log(f"警告: {bnname} {model_str} [{bin_start:g}-{bin_end:g}] DIC 异常: DIC={dic}, AIC={aic}")
 
     # 两个能段各有用途，不要混用：
     #  * 基准能段 8 keV - 4e4 keV（GBM 标称能段）对所有暴一致，用于跨暴比较。
@@ -480,10 +558,15 @@ def _run_bayesian_analysis_for_model(
                             _trap = getattr(np, "trapezoid", None)
                             if _trap is None:
                                 _trap = np.trapz
-                            _suffixes = [str(nm).split(".")[-1] for nm in _names]
+                            _has_spec = any(str(nm).startswith("GRB.spectrum.") for nm in _names)
+                            _spec_pairs = [
+                                (j, str(nm).split(".")[-1])
+                                for j, nm in enumerate(_names)
+                                if (not _has_spec or str(nm).startswith("GRB.spectrum."))
+                            ]
                             ratios = []
                             for si in sub:
-                                for j, suf in enumerate(_suffixes):
+                                for j, suf in _spec_pairs:
                                     setattr(spectral_model, suf, float(smat[si, j]))
                                 bb_i = float(k_s[si] * _phi_of(kt_s[si]))
                                 tot = float(_trap(_es * spectral_model(_es), _es)) * 1.602176634e-9
@@ -509,6 +592,18 @@ def _run_bayesian_analysis_for_model(
             if bb_k is not None and bb_kT is not None:
                 f_bb = _compute_bb_energy_flux_erg_cm2_s(bb_k, bb_kT, emin_keV, emax_keV)
 
+    boundary_warnings = _collect_boundary_warnings(
+        getattr(bs.results, "optimized_model", model), param_dict
+    )
+    if boundary_warnings:
+        bw_text = '; '.join(boundary_warnings)
+        log(f"边界告警: {bnname} {model_str} [{bin_start:g}-{bin_end:g}] {bw_text}")
+    eff_area_factors = ", ".join(
+        f"{k[:-6]}={float(param_dict[k]):.4f}"
+        for k in sorted(param_dict)
+        if k.startswith("cons_") and k.endswith("_value") and isinstance(param_dict[k], (int, float))
+    )
+
     summary_entry: Dict[str, object] = {
         "grb_name": grb_name,
         "bnname": bnname,
@@ -516,6 +611,10 @@ def _run_bayesian_analysis_for_model(
         "analysis_mode": analysis_mode,
         "AIC": aic,
         "BIC": bic,
+        "DIC": dic,
+        "dic_anomaly": dic_anomaly,
+        "boundary_warnings": "; ".join(boundary_warnings),
+        "effective_area_factors": eff_area_factors,
         # Flux / Fluence 走基准能段（跨暴可比）；FTot 走全拟合能段（与 FBB 同段）。
         "Flux(erg/cm2/s)": flux_fiducial_value.value,
         "FTot(erg/cm2/s)": flux_total_value.value,

@@ -19,8 +19,13 @@ Fermi GBM + LAT 伽马射线暴瞬时辐射能谱拟合、BTI 坏时间排除脉
 ## 常用命令行入口
 
 ```bash
-# 运行标准单暴 / Web 工作台 / 数据选取
-python -m grb_project --grbs bn240905186 --analysis-mode gbm+lat
+# 运行标准单暴（支持模型筛选、采样超时拆分与交叉定标开关）
+python -m grb_project --grbs bn240905186 --analysis-mode gbm+lat \
+  --models band comp band+bb --model-timeout-s 300 --effective-area-correction
+
+# HEASARC HTTPS 下载（自动回退 FTPS）与环境检查
+python -m grb_project download-gbm --bnname bn230812790 --protocol https
+python -m grb_project --check-env
 
 # 运行 BTI 安全脉冲峰谷自动切分
 python -m grb_project slice-pulses bn230812790 bn180720598
@@ -33,6 +38,6 @@ python -m grb_project cospatial --task bayesian --out-dir ./cospatial_outputs
 ## 测试运行
 
 ```bash
-# 在 threeML_new 科学环境中运行全部单元测试（含 R1–R14 共址与 BTI 回归校验）
-PYTHONPATH=.. python -m unittest discover -s tests -v
+# 在 threeML_new 科学环境中运行全部 unittest 模块（test_web_models.py 与 test_separate_spectr_fluxdata_redraw.py 需 pytest）
+PYTHONPATH=.. python -m unittest $(ls tests/test_*.py | xargs -n1 basename | grep -vE '^(test_web_models|test_separate_spectr_fluxdata_redraw)\.py$' | sed 's/\.py$//' | sed 's/^/tests./') -v
 ```

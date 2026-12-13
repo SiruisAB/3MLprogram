@@ -146,7 +146,9 @@ class ProjectFlowTests(unittest.TestCase):
 
             fake_ax = mock.MagicMock()
             fake_fig = mock.MagicMock()
-            with mock.patch.object(lightcurves, "ensure_analysis_runtime"), mock.patch.object(
+            with mock.patch.object(
+                lightcurves, "TimeSeriesBuilder", three_ml.TimeSeriesBuilder, create=True
+            ), mock.patch.object(lightcurves, "ensure_analysis_runtime"), mock.patch.object(
                 lightcurves,
                 "read_trigger_met_and_grb_name",
                 return_value=(123.0, "GRB123"),
