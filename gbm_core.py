@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -317,6 +318,7 @@ def _build_gbm_plugin_for_detector(
     source_interval: str,
     time_series: Dict[str, TimeSeriesBuilder],
     output_dir: Optional[str] = None,
+    file_tag: Optional[str] = None,
 ) -> Optional[OGIPLike]:
     tte = ""
     cspec = ""
@@ -397,6 +399,7 @@ def _build_gbm_plugin_for_detector(
                     bin_end=bin_end,
                     source_interval=source_interval,
                     time_series=time_series,
+                    file_tag=file_tag,
                 )
             except Exception as exc:  # noqa: BLE001
                 last_exc = exc
@@ -427,6 +430,7 @@ def _build_plugin_with_rsp(
     bin_end: float,
     source_interval: str,
     time_series: Dict[str, TimeSeriesBuilder],
+    file_tag: Optional[str] = None,
 ) -> OGIPLike:
     """用指定响应矩阵构建探测器插件。
 
@@ -452,19 +456,22 @@ def _build_plugin_with_rsp(
             restore_background=f"{det}_bkg.h5",
             poly_order=-1,
         )
+        restored_bkg = None
         try:
-            ts_tte.set_background_interval(*background_parts)
-        except Exception as exc:  # noqa: BLE001
-            # threeML 在 TTE 到达时间与全部本底窗都不重叠时会把这些窗
-            # 全部丢弃，随后 _fit_polynomials 里 all_bkg_masks[0] 抛
-            # IndexError。本底此时已从 cspec 拟合的 h5 还原，重拟合并非
-            # 必需，不能因此丢掉整个探测器；后续步骤若真的用不了会各自
-            # 给出明确提示。
-            log(
-                f"警告: 探测器 {det} 的 TTE 本底重拟合失败"
-                f"（{type(exc).__name__}: {exc}），"
-                "本底沿用已还原的 cspec 拟合结果"
-            )
+            if hasattr(ts_tte, "get_background_parameters"):
+                restored_bkg = ts_tte.get_background_parameters()
+        except Exception:  # noqa: BLE001
+            restored_bkg = None
+        if not restored_bkg:
+            try:
+                ts_tte.set_background_interval(*background_parts)
+            except Exception as exc:  # noqa: BLE001
+                # 仅在 h5 未能还原多项式时才尝试用 TTE 重拟合本底。
+                log(
+                    f"警告: 探测器 {det} 的 TTE 本底重拟合失败"
+                    f"（{type(exc).__name__}: {exc}），"
+                    "本底沿用已还原的 cspec 拟合结果"
+                )
         time_series[det] = ts_tte
 
     try:
@@ -491,17 +498,20 @@ def _build_plugin_with_rsp(
     )
     logg.info("创建时间bins: %.2f-%.2f", bin_start, bin_end)
 
+    safe_tag = re.sub(r"[^A-Za-z0-9._-]+", "_", str(file_tag)).strip("_") if file_tag else ""
+    pha_stem = f"gbm_tte_{det}_{safe_tag}" if safe_tag else f"gbm_tte_{det}"
+
     ts_tte.write_pha_from_binner(
-        file_name=f"gbm_tte_{det}",
+        file_name=pha_stem,
         overwrite=True,
         force_rsp_write=True,
     )
 
     plugin = OGIPLike(
         det,
-        f"gbm_tte_{det}.pha",
-        f"gbm_tte_{det}_bak.pha",
-        f"gbm_tte_{det}.rsp",
+        f"{pha_stem}.pha",
+        f"{pha_stem}_bak.pha",
+        f"{pha_stem}.rsp",
         spectrum_number=1,
     )
 
@@ -520,3 +530,63 @@ def _build_plugin_with_rsp(
         plugin.set_active_measurements(exclude=['0-8', '33-36', 'c126-c128'])
 
     return plugin
+
+
+
+def apply_effective_area_correction(
+    plugins: Sequence[object],
+    detectors: Sequence[str],
+    *,
+    enabled: bool = True,
+    bounds: Sequence[float] = (0.8, 1.2),
+    prior: str = "gaussian",
+    sigma: float = 0.05,
+) -> Optional[str]:
+    """为多探测器联合拟合开启非参考探测器的有效面积交叉定标常数。
+
+    以净计数最高的 NaI 探测器（若无 NaI 则取首个可用探测器）作为固定参考（常数 1.0），
+    对其余 GBM 探测器调用 ``use_effective_area_correction``，缓解诸如 NaI 间系统性残差偏移。
+    单探测器情形下不启用，以免与总谱归一化完全简并。
+    """
+    if not enabled or len(plugins) < 2 or len(plugins) != len(detectors):
+        return None
+
+    def _net_counts(plugin) -> float:
+        try:
+            obs = getattr(plugin, "observed_counts", None)
+            bkg = getattr(plugin, "background_counts", None)
+            if obs is not None and bkg is not None:
+                return float(sum(obs) - sum(bkg))
+            if obs is not None:
+                return float(sum(obs))
+        except Exception:  # noqa: BLE001
+            pass
+        return float("-inf")
+
+    nai_indices = [i for i, d in enumerate(detectors) if str(d).lower().startswith("n")]
+    pool = nai_indices if nai_indices else list(range(len(detectors)))
+    ref_idx = max(pool, key=lambda idx: (_net_counts(plugins[idx]), -idx))
+    ref_det = str(detectors[ref_idx])
+
+    lo, hi = float(bounds[0]), float(bounds[1])
+    use_gauss = str(prior or "gaussian").strip().lower() == "gaussian"
+    calibrated: list[str] = []
+    for idx, (det, plugin) in enumerate(zip(detectors, plugins)):
+        if idx == ref_idx or not hasattr(plugin, "use_effective_area_correction"):
+            continue
+        plugin.use_effective_area_correction(
+            min_value=lo,
+            max_value=hi,
+            use_gaussian_prior=use_gauss,
+            mu=1.0,
+            sigma=float(sigma),
+        )
+        calibrated.append(str(det))
+
+    if calibrated:
+        prior_label = f"N(1.0,{sigma:g})" if use_gauss else "U"
+        log(
+            f"有效面积交叉定标已启用: 参考={ref_det} (=1.0), "
+            f"自由定标={','.join(calibrated)} ({prior_label} in [{lo:g}, {hi:g}])"
+        )
+    return ref_det

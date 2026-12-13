@@ -15,6 +15,7 @@ import argparse
 import csv
 import glob
 import json
+import os
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -27,8 +28,8 @@ from astropy.io import fits
 from scipy.ndimage import gaussian_filter1d
 from scipy.signal import find_peaks
 
-DEFAULT_DATA_DIR = Path("/home/mxr/lee/gbmtest/GBM_data")
-DEFAULT_RESULTS_ROOT = Path("/home/mxr/lee/gbmtest/results_pop_joint_v8_20261114")
+DEFAULT_DATA_DIR = Path(os.environ.get("GRB_DATA_DIR", "/home/mxr/lee/gbmtest/GBM_data"))
+DEFAULT_RESULTS_ROOT = Path(os.environ.get("GRB_RESULT_ROOT", "/home/mxr/lee/gbmtest/results_last"))
 DEFAULT_BTI_REGISTRY = Path(__file__).resolve().parent / "bti_registry.yaml"
 
 
@@ -120,23 +121,87 @@ def load_bti_intervals(
     return merge_intervals(intervals), "; ".join(notes)
 
 
-def load_burst_metadata(bnname: str, results_root: Path) -> Dict:
-    meta_path = results_root / bnname / "run_metadata.json"
-    if not meta_path.exists():
-        raise FileNotFoundError(f"未找到 {meta_path}")
-    return json.loads(meta_path.read_text(encoding="utf-8"))
-
-
-def pick_nai_detectors(bnname: str, data_dir: Path, results_root: Path) -> List[str]:
-    grb_dir = data_dir / bnname
-    for mf in sorted((results_root / bnname).glob("*/reproducibility/*/manifest.json")):
+def _find_burst_result_dirs(bnname: str, results_root: Optional[Path]) -> List[Path]:
+    if not results_root or not Path(results_root).exists():
+        return []
+    root = Path(results_root)
+    candidates: List[Path] = []
+    direct = root / bnname
+    if direct.exists():
+        candidates.append(direct)
+    for mp in sorted(list(root.glob("*/run_metadata.json")) + list(root.glob("*/*/run_metadata.json"))):
         try:
-            d = json.loads(mf.read_text(encoding="utf-8"))
-            dets = [str(x) for x in d.get("detectors", []) if str(x).lower().startswith("n")]
-            if dets:
-                return dets[:2]
+            meta = json.loads(mp.read_text(encoding="utf-8"))
+            if str(meta.get("bnname") or "").strip().lower() == bnname.lower() and mp.parent not in candidates:
+                candidates.append(mp.parent)
         except Exception:
-            pass
+            continue
+    return candidates
+
+
+def load_burst_metadata(
+    bnname: str,
+    results_root: Optional[Path],
+    meta_file: Optional[Path] = None,
+    data_dir: Optional[Path] = None,
+) -> Dict:
+    if meta_file is not None:
+        mp = Path(meta_file)
+        if not mp.exists():
+            raise FileNotFoundError(f"未找到指定的 metadata 文件: {mp}")
+        return json.loads(mp.read_text(encoding="utf-8"))
+
+    for rdir in _find_burst_result_dirs(bnname, results_root):
+        mp = rdir / "run_metadata.json"
+        if mp.exists():
+            return json.loads(mp.read_text(encoding="utf-8"))
+
+    # Fallback: read special_bursts.yaml or bcat FITS if run_metadata.json does not exist yet
+    out: Dict[str, object] = {"bnname": bnname}
+    try:
+        from .special_bursts import load_special_burst_config
+
+        scfg = load_special_burst_config(None, bnname, None) or {}
+        if scfg.get("active_interval"):
+            out["active_interval"] = scfg["active_interval"]
+        if scfg.get("background_interval"):
+            out["background_interval"] = scfg["background_interval"]
+    except Exception:
+        pass
+    if ("active_interval" not in out) and data_dir is not None:
+        bcats = sorted((Path(data_dir) / bnname).glob("glg_bcat_all_*.fit*"))
+        if bcats:
+            try:
+                hdr = fits.getheader(bcats[-1], 0)
+                t90_s = hdr.get("T90_START")
+                t90_d = hdr.get("T90")
+                if t90_s is not None and t90_d is not None and float(t90_d) > 0:
+                    out["active_interval"] = f"{float(t90_s):g}-{float(t90_s) + float(t90_d):g}"
+            except Exception:
+                pass
+    return out
+
+
+def pick_nai_detectors(bnname: str, data_dir: Path, results_root: Optional[Path]) -> List[str]:
+    grb_dir = data_dir / bnname
+    for rdir in _find_burst_result_dirs(bnname, results_root):
+        for mf in sorted(rdir.glob("*/reproducibility/*/manifest.json")):
+            try:
+                d = json.loads(mf.read_text(encoding="utf-8"))
+                dets = [str(x) for x in d.get("detectors", []) if str(x).lower().startswith("n")]
+                if dets:
+                    return dets[:2]
+            except Exception:
+                pass
+    try:
+        from .gbm_detector_selection import select_gbm_detectors
+
+        dets, *_ = select_gbm_detectors(str(grb_dir))
+        nais = [d for d in dets if str(d).lower().startswith("n")]
+        if nais:
+            return nais[:2]
+    except Exception:
+        pass
     counts = []
     for p in sorted(grb_dir.glob("glg_tte_n*_*.fit*")):
         det = p.name.split("_")[2]
@@ -245,6 +310,8 @@ def detect_peak_valley_cuts(
     min_snr: float = 10.0,
     min_seg_dt: float = 0.30,
     single_pulse_split: bool = False,
+    suppress_left_edge_peaks: bool = False,
+    suppress_right_edge_peaks: bool = False,
 ) -> Dict:
     """平滑净计数率识别脉冲峰 -> 峰间极小值定位波谷 -> 贪心合并低信噪比残段（严格封闭子窗事件与精确端点）。"""
     t0_f, t1_f = float(t_start), float(t_stop)
@@ -278,8 +345,23 @@ def detect_peak_valley_cuts(
     dist_bins = max(2, int(round(min_peak_dist_s / dt_eff)))
 
     peak_idx, _ = find_peaks(smooth_net, prominence=prom_thresh, distance=dist_bins)
+    if len(peak_idx) > 0 and (suppress_left_edge_peaks or suppress_right_edge_peaks):
+        keep = []
+        n_c = len(smooth_net)
+        for idx_p in peak_idx:
+            if suppress_left_edge_peaks and idx_p <= 1:
+                continue
+            if suppress_right_edge_peaks and idx_p >= n_c - 2:
+                continue
+            keep.append(int(idx_p))
+        peak_idx = np.array(keep, dtype=int)
     if len(peak_idx) == 0 and len(win_events) > 0 and max_smooth > 0.0:
-        peak_idx = np.array([int(np.argmax(smooth_net))], dtype=int)
+        cand_pk = int(np.argmax(smooth_net))
+        is_cut_wall = (suppress_left_edge_peaks and cand_pk <= 1) or (
+            suppress_right_edge_peaks and cand_pk >= len(smooth_net) - 2
+        )
+        if not is_cut_wall:
+            peak_idx = np.array([cand_pk], dtype=int)
 
     # Keep FULL floating-point boundary precision during calculations & configuration output
     valleys: List[float] = []
@@ -388,6 +470,8 @@ def detect_cuts_excluding_bti(
     peak_r_list: List[np.ndarray] = []
 
     for w0, w1 in clean_windows:
+        touch_left_bti = any(abs(w0 - b1) <= 1e-6 for _, b1 in clipped_bti)
+        touch_right_bti = any(abs(w1 - b0) <= 1e-6 for b0, _ in clipped_bti)
         res_w = detect_peak_valley_cuts(
             events,
             poly_bkg,
@@ -402,6 +486,8 @@ def detect_cuts_excluding_bti(
             min_snr=min_snr,
             min_seg_dt=min_seg_dt,
             single_pulse_split=single_pulse_split,
+            suppress_left_edge_peaks=touch_left_bti,
+            suppress_right_edge_peaks=touch_right_bti,
         )
         smooth_curves.append((res_w["centers"], res_w["smooth_net"]))
         peak_t_list.append(res_w["peak_times"])
@@ -555,18 +641,29 @@ def plot_pulse_cuts(
 
 
 def process_burst(bnname: str, args) -> List[Dict]:
-    meta = load_burst_metadata(bnname, args.results_root)
+    meta = load_burst_metadata(
+        bnname,
+        getattr(args, "results_root", None),
+        meta_file=getattr(args, "meta_file", None),
+        data_dir=getattr(args, "data_dir", None),
+    )
     active_str = str(meta.get("active_interval") or "").strip()
-    bkg_str = str(meta.get("background_interval") or "").strip()
+    bkg_str = str(getattr(args, "background_interval", None) or meta.get("background_interval") or "").strip()
     act = parse_intervals(active_str)
-    if not act:
-        raise ValueError(f"{bnname}: 无有效 active_interval: {active_str}")
-    t_start, t_stop = act[0]
-    if args.t_start is not None:
-        t_start = float(args.t_start)
-    if args.t_stop is not None:
-        t_stop = float(args.t_stop)
+    if getattr(args, "t_start", None) is not None and getattr(args, "t_stop", None) is not None:
+        t_start, t_stop = float(args.t_start), float(args.t_stop)
+    else:
+        if not act:
+            raise ValueError(f"{bnname}: 无有效 active_interval: {active_str}（请传 --t-start/--t-stop 或 --meta-file）")
+        t_start, t_stop = act[0]
+        if getattr(args, "t_start", None) is not None:
+            t_start = float(args.t_start)
+        if getattr(args, "t_stop", None) is not None:
+            t_stop = float(args.t_stop)
     bkg_intervals = parse_intervals(bkg_str)
+    if not bkg_intervals:
+        bkg_intervals = [(t_start - 30.0, t_start - 10.0), (t_stop + 15.0, t_stop + 45.0)]
+        bkg_str = f"{t_start - 30.0:g}--{abs(t_start - 10.0):g},{t_stop + 15.0:g}-{t_stop + 45.0:g}" if (t_start - 10.0) < 0 else ""
 
     if args.no_bti:
         bti_intervals, bti_note = [], ""
@@ -609,8 +706,10 @@ def add_pulse_slicing_arguments(ap: argparse.ArgumentParser) -> argparse.Argumen
     ap.add_argument("bursts", nargs="+", help="GRB 编号列表，如 bn180720598 bn230812790")
     ap.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
     ap.add_argument("--results-root", type=Path, default=DEFAULT_RESULTS_ROOT)
-    ap.add_argument("--out-dir", type=Path, default=Path("/home/mxr/lee/gbmtest/pulse_cuts_out"))
-    ap.add_argument("--yaml-out", type=Path, default=Path("/home/mxr/lee/gbmtest/pulse_cuts_out/special_pulse_segments.yaml"))
+    ap.add_argument("--meta-file", type=Path, default=None, help="显式指定 run_metadata.json 路径")
+    ap.add_argument("--background-interval", type=str, default=None, help="覆盖本底区间字符串")
+    ap.add_argument("--out-dir", type=Path, default=Path.cwd() / "pulse_cuts_out")
+    ap.add_argument("--yaml-out", type=Path, default=None)
     ap.add_argument("--bti-registry", type=Path, default=DEFAULT_BTI_REGISTRY)
     ap.add_argument("--exclude-intervals", type=str, default="", help="额外强制排除的时间窗，如 0.50-1.70,5.0-6.0")
     ap.add_argument("--no-bti", action="store_true", help="禁用官方 BTI 自动排除")
@@ -628,6 +727,8 @@ def add_pulse_slicing_arguments(ap: argparse.ArgumentParser) -> argparse.Argumen
 
 
 def cli_main_from_args(args: argparse.Namespace) -> int:
+    if getattr(args, "yaml_out", None) is None:
+        args.yaml_out = Path(args.out_dir) / "special_pulse_segments.yaml"
     all_rows: List[Dict] = []
     for bn in args.bursts:
         rows = process_burst(bn, args)

@@ -4,6 +4,8 @@ import ast
 import importlib.util
 import sys
 import types
+import unittest
+from unittest import mock
 from pathlib import Path
 
 
@@ -65,6 +67,10 @@ class _Powerlaw(_ModelShape):
     parameter_names = ("K", "index")
 
 
+class _Gaussian(_ModelShape):
+    parameter_names = ("F", "mu", "sigma")
+
+
 def _load_modelbuild(monkeypatch):
     astromodels = types.ModuleType("astromodels")
     astromodels.Band = _Band
@@ -77,6 +83,7 @@ def _load_modelbuild(monkeypatch):
     astromodels.NonDissipativePhotosphere = _NDP
     astromodels.PointSource = object
     astromodels.Powerlaw = _Powerlaw
+    astromodels.Gaussian = _Gaussian
     astromodels.DoubleSmoothlyBrokenPowerlaw = _ModelShape
     astromodels.Uniform_prior = _Prior
 
@@ -92,6 +99,7 @@ def _load_modelbuild(monkeypatch):
     three_ml = types.ModuleType("threeML")
     # modelbuild 通过 from threeML import * 取得 Truncated_gaussian
     three_ml.Truncated_gaussian = _Prior
+    three_ml.Gaussian = _Gaussian
     monkeypatch.setitem(sys.modules, "threeML", three_ml)
 
     path = Path(__file__).parents[1] / "modelbuild.py"
@@ -112,16 +120,18 @@ def _assert_energy_parameter(parameter, lower, upper):
 def test_gbm_models_use_gbm_detector_energy_range(monkeypatch):
     module = _load_modelbuild(monkeypatch)
 
-    _assert_energy_parameter(module.build_model("band", analysis_mode="gbm").xp, 8.0, 30000.0)
-    _assert_energy_parameter(module.build_model("comp", analysis_mode="gbm").xc, 8.0, 30000.0)
+    _assert_energy_parameter(module.build_model("band", analysis_mode="gbm").xp, 10.0, 5000.0)
+    _assert_energy_parameter(module.build_model("comp", analysis_mode="gbm").xc, 10.0, 10000.0)
     _assert_energy_parameter(module.build_model("blackbody", analysis_mode="gbm").kT, 2.0, 1000.0)
 
 
 def test_joint_models_expand_energy_range_to_lat(monkeypatch):
     module = _load_modelbuild(monkeypatch)
 
-    _assert_energy_parameter(module.build_model("band", analysis_mode="gbm+lat").xp, 8.0, 1e8)
-    _assert_energy_parameter(module.build_model("comp", analysis_mode="gbm+lat").xc, 8.0, 1e8)
+    _assert_energy_parameter(module.build_model("band", analysis_mode="gbm+lat").xp, 10.0, 10000.0)
+    _assert_energy_parameter(module.build_model("comp", analysis_mode="gbm+lat").xc, 10.0, 10000.0)
+    _, _gauss = tuple(_iter_shapes(module.build_model("band+gauss", analysis_mode="gbm+lat")))
+    _assert_energy_parameter(_gauss.mu, 8.0, 1e8)
 
 
 def test_thermal_temperatures_do_not_follow_lat_expansion(monkeypatch):
@@ -214,7 +224,9 @@ def test_band_bb_peak_energy_uses_narrower_prior(monkeypatch):
     module = _load_modelbuild(monkeypatch)
     band, _bb = tuple(_iter_shapes(module.build_model("band+bb", analysis_mode="gbm")))
 
-    _assert_energy_parameter(band.xp, 100.0, 2.0e3)
+    _assert_energy_parameter(band.xp, 10.0, 5000.0)
+    band_lat, _ = tuple(_iter_shapes(module.build_model("band+bb", analysis_mode="gbm+lat")))
+    _assert_energy_parameter(band_lat.xp, 10.0, 10000.0)
     _assert_energy_parameter(_bb.kT, 2.0, 1.0e3)
     assert band.alpha.min_value == -1.5
     assert band.alpha.max_value == 1.0
@@ -257,3 +269,66 @@ def test_truncated_gaussian_priors_contain_their_own_centre(monkeypatch):
                 checked += 1
 
     assert checked > 0, "没有检查到任何带 mu 的截断高斯先验"
+
+
+def test_band_bb_pl_uses_log_uniform_bb_norm(monkeypatch):
+    path = Path(__file__).parents[1] / "modelbuild.py"
+    source = path.read_text(encoding="utf-8")
+    idx = source.index('elif mstr == "band+bb+pl":')
+    end = source.index('elif mstr == "band+gauss":', idx)
+    block = source[idx:end]
+    assert "Log_uniform_prior" in block
+    assert "bb.K.prior = Uniform_prior" not in block
+
+
+class _SimpleMonkeyPatch:
+    def __init__(self):
+        self._patches = []
+
+    def setitem(self, mapping, key, value):
+        patcher = mock.patch.dict(mapping, {key: value})
+        patcher.start()
+        self._patches.append(patcher)
+
+    def stop(self):
+        for p in reversed(self._patches):
+            p.stop()
+        self._patches.clear()
+
+
+class ModelPriorRangeTests(unittest.TestCase):
+    def setUp(self):
+        self.mp = _SimpleMonkeyPatch()
+
+    def tearDown(self):
+        self.mp.stop()
+
+    def test_gbm_models_energy_bounds(self):
+        test_gbm_models_use_gbm_detector_energy_range(self.mp)
+
+    def test_joint_models_lat_bounds(self):
+        test_joint_models_expand_energy_range_to_lat(self.mp)
+
+    def test_thermal_temp_bounds(self):
+        test_thermal_temperatures_do_not_follow_lat_expansion(self.mp)
+
+    def test_bayesian_fit_passes_mode(self):
+        test_bayesian_fit_passes_analysis_mode_to_model_builder()
+
+    def test_real_astromodel_param_names(self):
+        test_energy_models_assign_real_astromodel_parameter_names()
+
+    def test_mbb_temp_bounds(self):
+        test_mbb_temperatures_use_thermal_bounds_not_energy_bounds()
+
+    def test_gaussian_width_bounds(self):
+        test_gaussian_width_uses_the_selected_detector_lower_bound()
+
+    def test_band_bb_xp_bounds(self):
+        test_band_bb_peak_energy_uses_narrower_prior(self.mp)
+
+    def test_truncated_gaussian_contains_mu(self):
+        test_truncated_gaussian_priors_contain_their_own_centre(self.mp)
+
+    def test_band_bb_pl_log_uniform(self):
+        test_band_bb_pl_uses_log_uniform_bb_norm(self.mp)

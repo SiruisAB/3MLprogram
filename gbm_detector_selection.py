@@ -47,7 +47,10 @@ def select_gbm_detectors(grb_dir: str) -> Tuple[List[str], float, float, float, 
         extver=1,
     )
 
-    import gbm_selector
+    try:
+        from . import gbm_selector
+    except ImportError:  # pragma: no cover - standalone fallback
+        import gbm_selector
 
     dets = gbm_selector.select_best_detectors(
         ra_scx,

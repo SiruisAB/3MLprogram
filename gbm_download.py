@@ -4,7 +4,10 @@ import argparse
 import re
 import ssl
 import time
+import os
 from ftplib import FTP_TLS
+from html.parser import HTMLParser
+import requests
 from pathlib import Path
 from typing import Iterable, List, Optional
 
@@ -12,9 +15,11 @@ import pandas as pd
 
 FTP_HOST = "heasarc.gsfc.nasa.gov"
 FTP_BASE_PATH = "/fermi/data/gbm/bursts/"
-DEFAULT_SAVE_DIR = Path("/home/mxr/lee/gbmtest/GBM_data")
-DEFAULT_LAT_CSV = Path("/home/mxr/lee/data/GRB_FermiLAT_filtered.csv")
-DEFAULT_GBM_XLS = Path("/home/mxr/lee/data/GBMcatolog.xls")
+HTTPS_BASE_URL = "https://heasarc.gsfc.nasa.gov/FTP/fermi/data/gbm/bursts/"
+DEFAULT_SAVE_DIR = Path(os.environ.get("GRB_DATA_DIR", "/home/mxr/lee/gbmtest/GBM_data"))
+DEFAULT_LAT_CSV = Path(os.environ.get("GRB_LAT_FILTERED_CSV", "/home/mxr/lee/data/GRB_FermiLAT_filtered.csv"))
+_CAT_FALLBACK = "/home/mxr/lee/data/GBMcatolog.xls" if Path("/home/mxr/lee/data/GBMcatolog.xls").exists() else "/home/mxr/lee/data/GBMcatalog.xls"
+DEFAULT_GBM_XLS = Path(os.environ.get("GRB_CATALOG_XLS", _CAT_FALLBACK))
 DEFAULT_JOINT_YEAR_FROM = 2022
 
 
@@ -154,20 +159,112 @@ def download_single_burst(ftp: FTP_TLS, bnname: str, save_dir: Path) -> FTP_TLS:
     return ftp
 
 
-def download_target_list(burst_list: Iterable[str], save_dir: Path = DEFAULT_SAVE_DIR) -> None:
+
+
+class _HrefParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.hrefs: List[str] = []
+
+    def handle_starttag(self, tag: str, attrs) -> None:
+        if tag.lower() == "a":
+            for k, v in attrs:
+                if k.lower() == "href" and v:
+                    self.hrefs.append(v)
+
+
+def _list_https_files(dir_url: str, http_session: requests.Session, timeout: float = 30.0) -> List[str]:
+    resp = http_session.get(dir_url, timeout=timeout)
+    resp.raise_for_status()
+    parser = _HrefParser()
+    parser.feed(resp.text)
+    files: List[str] = []
+    for href in parser.hrefs:
+        if href.startswith(("?", "/", "http://", "https://")) or href.endswith("/"):
+            continue
+        name = href.split("/")[-1].strip()
+        if name and name not in (".", "..") and name not in files:
+            files.append(name)
+    return files
+
+
+def download_single_burst_https(
+    bnname: str,
+    save_dir: Path,
+    http_session: Optional[requests.Session] = None,
+    timeout: float = 60.0,
+) -> Path:
+    """Download Fermi-GBM burst products via HEASARC HTTPS mirror (port 443)."""
+    bnname = normalize_bnname(bnname)
+    year = extract_year_from_bnname(bnname)
+    base_url = f"{HTTPS_BASE_URL}{year}/{bnname}/current/"
+    local_dir = save_dir / bnname
+    local_dir.mkdir(parents=True, exist_ok=True)
+    own_session = http_session is None
+    sess = http_session or requests.Session()
+    try:
+        files = _list_https_files(base_url, sess, timeout=min(timeout, 30.0))
+        local_existing = {p.name for p in local_dir.iterdir() if p.is_file()}
+        for filename in files:
+            if filename in local_existing:
+                continue
+            local_path = local_dir / filename
+            partial_path = local_path.with_name(f"{local_path.name}.part")
+            print(f"HTTPS 下载 {bnname}: {filename}")
+            for attempt in range(3):
+                try:
+                    with sess.get(base_url + filename, stream=True, timeout=timeout) as r:
+                        r.raise_for_status()
+                        with partial_path.open("wb") as fh:
+                            for chunk in r.iter_content(chunk_size=1024 * 128):
+                                if chunk:
+                                    fh.write(chunk)
+                    partial_path.replace(local_path)
+                    break
+                except Exception:
+                    partial_path.unlink(missing_ok=True)
+                    if attempt == 2:
+                        raise
+                    time.sleep(1.5)
+    finally:
+        if own_session:
+            sess.close()
+    return local_dir
+
+def download_target_list(
+    burst_list: Iterable[str],
+    save_dir: Path = DEFAULT_SAVE_DIR,
+    protocol: str = "auto",
+) -> None:
     burst_list = list(burst_list)
     if not burst_list:
         print("没有可下载的目标 GRB。")
         return
 
     save_dir.mkdir(parents=True, exist_ok=True)
+    proto = str(protocol or "auto").strip().lower()
     ftp: Optional[FTP_TLS] = None
+    http_sess: Optional[requests.Session] = None
     try:
-        ftp = connect_ftp()
         for index, bnname in enumerate(burst_list, start=1):
             print(f"[{index}/{len(burst_list)}] 处理 {bnname}")
+            if proto in ("https", "auto"):
+                if http_sess is None:
+                    http_sess = requests.Session()
+                try:
+                    download_single_burst_https(bnname, save_dir, http_session=http_sess)
+                    continue
+                except Exception as exc:  # noqa: BLE001
+                    if proto == "https":
+                        print(f"HTTPS 下载失败: {bnname} ({exc})")
+                        continue
+                    print(f"HTTPS 不可用 ({exc})，回退到 FTPS ...")
+            if ftp is None:
+                ftp = connect_ftp()
             ftp = download_single_burst(ftp, bnname, save_dir)
     finally:
+        if http_sess is not None:
+            http_sess.close()
         if ftp is not None:
             try:
                 ftp.quit()
@@ -185,6 +282,7 @@ def add_download_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--gbm-xls", type=str, default=str(DEFAULT_GBM_XLS), help="GBM catalog Excel 路径")
     parser.add_argument("--year-from", type=int, default=DEFAULT_JOINT_YEAR_FROM, help="联合分析目标最早年份")
     parser.add_argument("--year-to", type=int, default=None, help="联合分析目标最晚年份")
+    parser.add_argument("--protocol", choices=("auto", "https", "ftp"), default="auto", help="HEASARC 下载协议（auto 优先 HTTPS，失败回退 FTPS）")
 
 
 def validate_args(args: argparse.Namespace) -> None:
@@ -212,5 +310,9 @@ def cli_main_from_args(args: argparse.Namespace) -> None:
     validate_args(args)
     targets = resolve_targets(args)
     if targets:
-        download_target_list(targets, save_dir=Path(args.save_dir))
+        protocol = getattr(args, "protocol", None)
+        if protocol in {"https", "ftp"}:
+            download_target_list(targets, save_dir=Path(args.save_dir), protocol=protocol)
+        else:
+            download_target_list(targets, save_dir=Path(args.save_dir))
     print("所有 GBM 下载任务处理完毕。")

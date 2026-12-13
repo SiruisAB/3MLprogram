@@ -344,6 +344,51 @@ def _spectral_bin_label(index: int) -> str:
     return str(index + 1)
 
 
+def _subtract_bti_intervals(
+    intervals: np.ndarray,
+    bti_intervals: Optional[Sequence[Tuple[float, float]]],
+) -> np.ndarray:
+    """从高亮源区间中减去 BTI 时段，避免 BTI 区间下方被涂成有效源区的浅绿色。"""
+    if not bti_intervals:
+        return intervals
+    clean_bti = [
+        (float(b0), float(b1))
+        for b0, b1 in bti_intervals
+        if np.isfinite(b0) and np.isfinite(b1) and float(b1) > float(b0)
+    ]
+    if not clean_bti:
+        return intervals
+    kept: List[Tuple[float, float]] = []
+    for t0, t1 in intervals:
+        pieces = [(float(t0), float(t1))]
+        for b0, b1 in clean_bti:
+            next_pieces: List[Tuple[float, float]] = []
+            for p0, p1 in pieces:
+                if b1 <= p0 or b0 >= p1:
+                    next_pieces.append((p0, p1))
+                    continue
+                if p0 < b0:
+                    next_pieces.append((p0, b0))
+                if b1 < p1:
+                    next_pieces.append((b1, p1))
+            pieces = next_pieces
+        kept.extend((p0, p1) for p0, p1 in pieces if p1 - p0 > 1e-9)
+    return np.asarray(kept, dtype=float) if kept else np.empty((0, 2), dtype=float)
+
+
+def _segment_label_y(ax, xm: float, default_y: float, right_avoid_y: float = 0.66) -> float:
+    """若标签中点位于面板右上角图例框区域（x_frac >= 0.58），下移以避让标题框。"""
+    try:
+        x0, x1 = ax.get_xlim()
+        if np.isfinite(x0) and np.isfinite(x1) and x1 > x0:
+            x_frac = (float(xm) - float(x0)) / (float(x1) - float(x0))
+            if x_frac >= 0.58:
+                return right_avoid_y
+    except Exception:  # noqa: BLE001
+        pass
+    return default_y
+
+
 def annotate_spectral_time_bins(
     ax_list,
     time_bins_list: Sequence[Union[np.ndarray, Sequence[float]]],
@@ -379,15 +424,18 @@ def annotate_spectral_time_bins(
                 zorder=4,
             )
         for idx, (t0, t1) in enumerate(segments):
+            xm = 0.5 * (t0 + t1)
+            y_use = _segment_label_y(ax, xm, label_y_axes)
             ax.text(
-                0.5 * (t0 + t1),
-                label_y_axes,
+                xm,
+                y_use,
                 _spectral_bin_label(idx),
                 transform=ax.get_xaxis_transform(),
                 ha="center",
                 va="top",
                 fontsize=LIGHTCURVE_ANNOTATION_SIZE,
                 color=label_color,
+                bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.78),
                 zorder=5,
                 clip_on=True,
             )
@@ -401,6 +449,7 @@ def shade_active_interval(
     face: str = "#c8e6c9",
     alpha: float = 0.5,
     line: str = "#c62828",
+    exclude_intervals: Optional[Sequence[Tuple[float, float]]] = None,
 ) -> Optional[np.ndarray]:
     """优先按传入 ``active_interval`` 高亮；否则回退到 ``set_active_time_interval``。
 
@@ -417,8 +466,9 @@ def shade_active_interval(
             np.round(sel, decimals=4, out=sel)
     if sel is None:
         return None
+    sel_draw = _subtract_bti_intervals(sel, exclude_intervals)
     for ax in ax_list:
-        for t0, t1 in sel:
+        for t0, t1 in sel_draw:
             ax.axvspan(
                 t0,
                 t1,
@@ -466,6 +516,58 @@ def _special_segment_labels(time_segments: Optional[Sequence[dict]]) -> List[str
     return labels
 
 
+def shade_bti_intervals(
+    ax_list,
+    bti_intervals: Optional[Sequence[Tuple[float, float]]],
+    *,
+    face: str = "#cbd5e1",
+    edge: str = "#475569",
+    alpha: float = 0.55,
+) -> int:
+    """用灰底斜线样式标出官方 BTI 剔除时段，样式与 pulse_slicing 保持一致。"""
+    if not bti_intervals:
+        return 0
+    count = 0
+    for raw_pair in bti_intervals:
+        try:
+            b0, b1 = float(raw_pair[0]), float(raw_pair[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if not (np.isfinite(b0) and np.isfinite(b1) and b1 > b0):
+            continue
+        for ax_idx, ax in enumerate(ax_list):
+            ax.axvspan(
+                b0,
+                b1,
+                facecolor=face,
+                edgecolor=edge,
+                hatch="///",
+                alpha=alpha,
+                zorder=2,
+            )
+            ax.axvline(b0, color=edge, lw=0.8, ls="--", alpha=0.85, zorder=3)
+            ax.axvline(b1, color=edge, lw=0.8, ls="--", alpha=0.85, zorder=3)
+            if ax_idx == 0:
+                xm = 0.5 * (b0 + b1)
+                y_badge = _segment_label_y(ax, xm, 0.54, right_avoid_y=0.45)
+                ax.text(
+                    xm,
+                    y_badge,
+                    f"BTI excluded\n{b0:.2f}–{b1:.2f} s",
+                    transform=ax.get_xaxis_transform(),
+                    ha="center",
+                    va="center",
+                    fontsize=max(6.5, LIGHTCURVE_ANNOTATION_SIZE - 1.0),
+                    color="#334155",
+                    fontweight="bold",
+                    bbox=dict(boxstyle="round,pad=0.18", fc="#f8fafc", ec=edge, alpha=0.92),
+                    zorder=6,
+                    clip_on=True,
+                )
+        count += 1
+    return count
+
+
 def shade_time_segments(
     ax_list,
     time_segments: Optional[Sequence[dict]],
@@ -501,15 +603,18 @@ def shade_time_segments(
             )
             ax.axvline(t0, color=line_color, lw=line_width, ls=":", alpha=0.95, zorder=3)
             ax.axvline(t1, color=line_color, lw=line_width, ls=":", alpha=0.95, zorder=3)
+            xm = 0.5 * (t0 + t1)
+            y_use = _segment_label_y(ax, xm, label_y_axes)
             ax.text(
-                0.5 * (t0 + t1),
-                label_y_axes,
+                xm,
+                y_use,
                 label,
                 transform=ax.get_xaxis_transform(),
                 ha="center",
                 va="top",
                 fontsize=LIGHTCURVE_ANNOTATION_SIZE,
                 color=line_color,
+                bbox=dict(boxstyle="round,pad=0.12", fc="white", ec="none", alpha=0.78),
                 zorder=6,
                 clip_on=True,
             )
@@ -707,6 +812,7 @@ def plot_gbm_lat_lightcurve_figure(
     spectral_time_bins: Optional[Sequence[Union[np.ndarray, Sequence[float]]]] = None,
     special_time_segments: Optional[Sequence[dict]] = None,
     fixed_num_time_bins: Optional[int] = None,
+    bti_intervals: Optional[Sequence[Tuple[float, float]]] = None,
 ) -> Figure:
     """
     绘制光变示意图：两个 NaI 能段均值、BGO；可选第四 panel 为 LAT。
@@ -1005,9 +1111,20 @@ def plot_gbm_lat_lightcurve_figure(
     else:
         bottom_ax = axes[2]
 
+    axes[0].set_xlim(float(gbm_start), float(gbm_stop))
     interval_for_plot = active_interval
-    shade_active_interval(list(axes), nai_builders[0], active_interval=interval_for_plot)
+    if bti_intervals:
+        shade_active_interval(
+            list(axes),
+            nai_builders[0],
+            active_interval=interval_for_plot,
+            exclude_intervals=bti_intervals,
+        )
+    else:
+        shade_active_interval(list(axes), nai_builders[0], active_interval=interval_for_plot)
     shade_time_segments(list(axes), special_time_segments)
+    if bti_intervals:
+        shade_bti_intervals(list(axes), bti_intervals)
 
     bins_to_annotate = resolve_spectral_time_bins_for_lightcurve(
         bnname,
@@ -1021,7 +1138,6 @@ def plot_gbm_lat_lightcurve_figure(
         annotate_spectral_time_bins(list(axes), bins_to_annotate)
 
     bottom_ax.set_xlabel("Time − T0 [s]")
-    axes[0].set_xlim(float(gbm_start), float(gbm_stop))
 
     if out_path is not None:
         save_to = out_path

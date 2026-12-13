@@ -30,19 +30,22 @@ import pandas as pd
 from astropy import units as u
 from astropy.io import fits as pyfits
 
-from threeML import (
-    DataList,
-    JointLikelihood,
-    Model,
-    PointSource,
-    Powerlaw_flux,
-    plot_spectra,
-)
-from threeML.io import update_logging_level
-from threeML.utils.data_builders import TransientLATDataBuilder
-from threeML.utils.data_download.Fermi_LAT.download_LAT_data import LAT_dataset
+try:
+    from threeML import (
+        DataList,
+        JointLikelihood,
+        Model,
+        PointSource,
+        Powerlaw_flux,
+        plot_spectra,
+    )
+    from threeML.io import update_logging_level
+    from threeML.utils.data_builders import TransientLATDataBuilder
+    from threeML.utils.data_download.Fermi_LAT.download_LAT_data import LAT_dataset
+except ImportError:  # pragma: no cover - allows math/path unit tests without threeML/CALDB
+    DataList = JointLikelihood = Model = PointSource = Powerlaw_flux = plot_spectra = None
+    update_logging_level = TransientLATDataBuilder = LAT_dataset = None
 
-from GtBurst.dataHandling import _makeDatasetsOutOfLATdata
 
 from .gbm_core import _build_lat_gcn_t95_segments
 from .logging_utils import log
@@ -650,6 +653,8 @@ def _run_lat_extended_three_ml_impl(
 
         ft1_file, ft2_file = _resolve_ft_paths(lat_dir, bn_name, extended_data_dir)
         dataset_dir = os.path.join(lat_dir, bn_name)
+        from GtBurst.dataHandling import _makeDatasetsOutOfLATdata
+
         _makeDatasetsOutOfLATdata(
             ft1_file,
             ft2_file,

@@ -125,7 +125,20 @@ def _model_fit_timeout_s(
     return value if value > 0 else None
 
 
-def _model_fit_worker_entry(result_queue, fit_kwargs: dict) -> None:
+def _postprocess_grace_s(timeout_s: Optional[float]) -> Optional[float]:
+    raw = os.environ.get("GRB_POSTPROCESS_GRACE_S")
+    if raw is not None:
+        try:
+            val = float(raw)
+            return val if val > 0 else None
+        except (TypeError, ValueError):
+            pass
+    if timeout_s is None:
+        return None
+    return max(180.0, float(timeout_s))
+
+
+def _model_fit_worker_entry(result_queue, fit_kwargs: dict, sampling_done_event=None) -> None:
     for variable in (
         "OMP_NUM_THREADS",
         "MKL_NUM_THREADS",
@@ -141,11 +154,14 @@ def _model_fit_worker_entry(result_queue, fit_kwargs: dict) -> None:
         except ImportError:
             threadpool_limits = None
 
+        call_kwargs = dict(fit_kwargs)
+        if sampling_done_event is not None:
+            call_kwargs["sampling_done_callback"] = sampling_done_event.set
         if threadpool_limits is None:
-            row = _run_bayesian_analysis_for_model(**fit_kwargs)
+            row = _run_bayesian_analysis_for_model(**call_kwargs)
         else:
             with threadpool_limits(limits=1):
-                row = _run_bayesian_analysis_for_model(**fit_kwargs)
+                row = _run_bayesian_analysis_for_model(**call_kwargs)
         result_queue.put({"ok": True, "row": row})
     except BaseException as exc:  # noqa: BLE001
         result_queue.put(
@@ -187,28 +203,41 @@ def _run_parallel_model_jobs(
         batch = []
         for job_index in range(batch_start, min(batch_start + max_workers, len(jobs))):
             result_queue = context.Queue(maxsize=1)
+            sampling_done_event = context.Event() if hasattr(context, "Event") else None
+            entry_args = (
+                (result_queue, jobs[job_index], sampling_done_event)
+                if (entry is _model_fit_worker_entry and sampling_done_event is not None)
+                else (result_queue, jobs[job_index])
+            )
             process = context.Process(
                 target=entry,
-                args=(result_queue, jobs[job_index]),
+                args=entry_args,
                 name=f"grb-model-{jobs[job_index]['model_str']}",
             )
             process.start()
-            batch.append((job_index, process, result_queue, time.monotonic()))
+            batch.append((job_index, process, result_queue, sampling_done_event, time.monotonic()))
 
-        for job_index, process, result_queue, started_at in batch:
+        for job_index, process, result_queue, sampling_done_event, started_at in batch:
             outcome = None
             timed_out = False
+            postprocess_grace = _postprocess_grace_s(timeout_s)
+            postprocess_deadline = None
             deadline = started_at + timeout_s if timeout_s else None
             while outcome is None and process.is_alive():
                 try:
                     outcome = result_queue.get(timeout=0.5)
                 except queue_module.Empty:
-                    # dynesty 的嵌套采样没有迭代上限（跑到 dlogz 才停）。
-                    # 后验一旦与连续谱退化就会满核空转，而父进程原本
-                    # 只判 process.is_alive()，一个病态 bin 就能把整批
-                    # 目标无限期堵死（实测堵了 3.5 小时且日志毫无输出，
-                    # 因为 bs.sample(quiet=True) 不打进度）。
-                    if deadline is not None and time.monotonic() >= deadline:
+                    # 仅对采样阶段施加严格 timeout_s；一旦采样收敛进入误差传播/绘图
+                    # 后处理阶段，改用专门的后处理宽限窗口避免已完成采样被强杀。
+                    done_sampling = sampling_done_event is not None and sampling_done_event.is_set()
+                    if done_sampling and postprocess_deadline is None:
+                        postprocess_deadline = (
+                            time.monotonic() + postprocess_grace
+                            if postprocess_grace is not None
+                            else None
+                        )
+                    active_deadline = postprocess_deadline if done_sampling else deadline
+                    if active_deadline is not None and time.monotonic() >= active_deadline:
                         timed_out = True
                         _kill_worker(process)
                         break
@@ -531,6 +560,7 @@ def run_joint_lightcurve(
     nai_bands_kev: Sequence[tuple[float, float]],
     bgo_band_kev: tuple[float, float],
     special_time_segments: Optional[Sequence[dict]] = None,
+    bti_intervals: Optional[Sequence[tuple[float, float]]] = None,
     out_path: Optional[Path] = None,
 ) -> Path:
     from .lightcurves import parse_background_interval_tuple, plot_gbm_lat_lightcurve_figure
@@ -556,6 +586,7 @@ def run_joint_lightcurve(
         background_intervals=bg_intervals_lc,
         fixed_num_time_bins=fixed_num_time_bins,
         special_time_segments=special_time_segments,
+        bti_intervals=bti_intervals,
         display_window_pad_before_s=gbm_display_pad_before_s if gbm_display_pad_before_s is not None else 1.0,
         display_window_pad_after_s=gbm_display_pad_after_s,
         nai_bands_kev=nai_bands_kev,
@@ -726,7 +757,7 @@ def _run_gbm_analysis(
     fixed_num_time_bins: Optional[int],
 ) -> list[dict]:
     from .bayesian_fit import _run_bayesian_analysis_for_model
-    from .gbm_core import _build_gbm_plugin_for_detector
+    from .gbm_core import _build_gbm_plugin_for_detector, apply_effective_area_correction
     from .gbm_detector_selection import select_gbm_detectors
     from .logging_utils import log
 
@@ -758,6 +789,7 @@ def _run_gbm_analysis(
                     source_interval=source_interval,
                     time_series=time_series,
                     output_dir=str(gbm_dir),
+                    file_tag=seg_tag if len(time_segments) > 1 else None,
                 )
             except Exception as exc:  # noqa: BLE001
                 log(f"{bnname}: 探测器 {det} 构建失败，已跳过: {exc}")
@@ -765,6 +797,27 @@ def _run_gbm_analysis(
             if plugin is not None:
                 plugins.append(plugin)
                 successful_dets.append(det)
+        eff_area_enabled = bool(
+            _configured_value(run_overrides, project_config, "effective_area_correction", True)
+        )
+        eff_area_bounds = _configured_value(
+            run_overrides, project_config, "effective_area_bounds", (0.8, 1.2)
+        )
+        eff_area_prior = _configured_value(
+            run_overrides, project_config, "effective_area_prior", "gaussian"
+        )
+        eff_area_sigma = _configured_value(
+            run_overrides, project_config, "effective_area_sigma", 0.05
+        )
+        eff_area_ref_det = apply_effective_area_correction(
+            plugins,
+            successful_dets,
+            enabled=eff_area_enabled,
+            bounds=eff_area_bounds,
+            prior=eff_area_prior,
+            sigma=eff_area_sigma,
+        )
+
         if not plugins:
             for model_str in models:
                 summary_rows.append(
@@ -896,6 +949,7 @@ def _run_gbm_analysis(
                         "source_dir": source_dir,
                         "segment_tag": seg_tag,
                         "detectors": ",".join(successful_dets),
+                        "effective_area_reference": eff_area_ref_det or "",
                         "analysis_status": "completed",
                         "analysis_note": (
                             "GBM+LAT 联合拟合已完成"
@@ -1293,6 +1347,7 @@ def run_single_analysis(
                     nai_bands_kev=tuple(tuple(map(float, b)) for b in nai_bands_lc),
                     bgo_band_kev=(float(bgo_band_lc[0]), float(bgo_band_lc[1])),
                     special_time_segments=special_segs_lc,
+                    bti_intervals=bti_intervals if bti_excluded_applied else None,
                     out_path=lc_out,
                 )
                 log(f"{bnname}: 光变曲线已保存 → {lc_out}")

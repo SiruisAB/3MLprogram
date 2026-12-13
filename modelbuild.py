@@ -59,8 +59,22 @@ DOUBLE_BREAK_PEAK_PRIOR_BOUNDS_KEV = (100.0, 1.0e4)
 PL_INDEX_PRIOR_BOUNDS = (-5.0, 1.0)
 PL_INDEX_PRIOR_MU = -2.0
 PL_INDEX_PRIOR_SIGMA = 1.0
-# Band peak energy used consistently in Band-containing models.
-BAND_PEAK_PRIOR_BOUNDS_KEV = (100.0, 2.0e3)
+# Band peak energy used in Band-containing models (relaxed from 100 keV
+# to 10 keV so soft bursts and decay phases are not pinned at the lower bound;
+# expanded up to 1e4 keV when LAT joint data is active).
+BAND_PEAK_PRIOR_MIN_KEV = float(os.environ.get("GRB_BAND_PEAK_MIN_KEV", "10.0"))
+BAND_PEAK_PRIOR_MAX_KEV = float(os.environ.get("GRB_BAND_PEAK_MAX_KEV", "5.0e3"))
+BAND_PEAK_LAT_MAX_KEV = float(os.environ.get("GRB_BAND_PEAK_LAT_MAX_KEV", "1.0e4"))
+BAND_PEAK_PRIOR_BOUNDS_KEV = (BAND_PEAK_PRIOR_MIN_KEV, BAND_PEAK_PRIOR_MAX_KEV)
+
+
+def _band_peak_bounds_for_mode(analysis_mode):
+    if "lat" in str(analysis_mode or "").lower():
+        return (
+            BAND_PEAK_PRIOR_MIN_KEV,
+            max(BAND_PEAK_PRIOR_MAX_KEV, BAND_PEAK_LAT_MAX_KEV),
+        )
+    return BAND_PEAK_PRIOR_BOUNDS_KEV
 
 # The normalizations of Band/CPL/PL are already differential fluxes at their
 # fixed 100 keV pivot.  BB and NDP use a different native normalization, so in
@@ -410,12 +424,13 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
     """
     energy_bounds = _energy_bounds_for_mode(analysis_mode)
     thermal_bounds = _thermal_bounds_for_mode(analysis_mode)
+    band_peak_bounds = _band_peak_bounds_for_mode(analysis_mode)
     # def make_one(mstr):
     if mstr == "band":
         m = Band(piv=1E2)
         parameters = [1E-4,-1.0,500.0,-2.0]
         # Keep the Band-only comparison on exactly the same Band prior as
-        # band+bb: truncated Gaussians for alpha/beta and xp log-U(100, 2000) keV.
+        # band+bb: truncated Gaussians for alpha/beta and xp log-U(10, 5000/10000) keV.
         m.K.prior = Log_uniform_prior(lower_bound=parameters[0]*1E-3, upper_bound=1E1)
         m.alpha.prior = Truncated_gaussian(
             lower_bound=-1.5,
@@ -434,7 +449,7 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         m.K.min_value, m.K.max_value = 1e-7, 1e1
         m.alpha.min_value, m.alpha.max_value = -1.5, 1.0
         m.beta.min_value, m.beta.max_value = -5.0, -1.6
-        _set_energy_prior(m.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
+        _set_energy_prior(m.xp, band_peak_bounds)
 
     elif mstr == "band_wide":
         # 与 "band" 同一个 Band 函数，只放宽 alpha/beta 的先验和硬边界。
@@ -468,7 +483,7 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         m.K, m.alpha, m.xp, m.beta = parameters[0], parameters[1], parameters[2], parameters[3]
         m.alpha.min_value, m.alpha.max_value = -2.0, 2.0
         m.beta.min_value, m.beta.max_value = -10.0, -1.2
-        _set_energy_prior(m.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
+        _set_energy_prior(m.xp, band_peak_bounds)
 
     elif mstr == "comp":
         m = Cutoff_powerlaw(piv=1E2)
@@ -563,7 +578,7 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         # band.piv.min_value, band.piv.max_value = 1.0, 1e6
         band.K, band.alpha, band.xp, band.beta  = parameters[0], parameters[1], parameters[2], parameters[3]
         # Narrow the Band Epeak prior for Band+BB.
-        _set_energy_prior(band.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
+        _set_energy_prior(band.xp, band_peak_bounds)
         
 
         # Blackbody部分参数设置
@@ -586,7 +601,7 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         band.alpha.min_value, band.alpha.max_value = -2.0, 2.0
         band.beta.min_value, band.beta.max_value = -10.0, -1.2
         band.K, band.alpha, band.xp, band.beta = parameters[0], parameters[1], parameters[2], parameters[3]
-        _set_energy_prior(band.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
+        _set_energy_prior(band.xp, band_peak_bounds)
         bb.K.prior = Log_uniform_prior(lower_bound=1e-10, upper_bound=1)
         bb.K, bb.kT = parameters[4], parameters[5]
         _set_energy_prior(bb.kT, thermal_bounds)
@@ -605,7 +620,7 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         band.alpha.min_value, band.alpha.max_value = -2.0, 2.0
         band.beta.min_value, band.beta.max_value = -5.0, -1.6
         band.K, band.alpha, band.xp, band.beta = parameters[0], parameters[1], parameters[2], parameters[3]
-        _set_energy_prior(band.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
+        _set_energy_prior(band.xp, band_peak_bounds)
         bb.K.prior = Log_uniform_prior(lower_bound=1e-10, upper_bound=1)
         bb.K, bb.kT = parameters[4], parameters[5]
         _set_energy_prior(bb.kT, thermal_bounds)
@@ -624,7 +639,7 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         band.alpha.min_value, band.alpha.max_value = -2.0, 2.0
         band.beta.min_value, band.beta.max_value = -5.0, -1.6
         band.K, band.alpha, band.xp, band.beta = parameters[0], parameters[1], parameters[2], parameters[3]
-        _set_energy_prior(band.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
+        _set_energy_prior(band.xp, band_peak_bounds)
         bb.K.prior = Log_uniform_prior(lower_bound=1e-10, upper_bound=1)
         bb.K, bb.kT = parameters[4], parameters[5]
         bb.kT.min_value, bb.kT.max_value = 2.0, 1e6
@@ -644,7 +659,7 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         band.alpha.min_value, band.alpha.max_value = -2.0, 2.0
         band.beta.min_value, band.beta.max_value = -5.0, -1.6
         band.K, band.alpha, band.xp, band.beta = parameters[0], parameters[1], parameters[2], parameters[3]
-        _set_energy_prior(band.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
+        _set_energy_prior(band.xp, band_peak_bounds)
         bb.K.prior = Log_uniform_prior(lower_bound=1e-7, upper_bound=1)
         bb.K, bb.kT = parameters[4], parameters[5]
         _set_energy_prior(bb.kT, thermal_bounds)
@@ -663,7 +678,7 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         band.alpha.min_value, band.alpha.max_value = -1.5, 1.0
         band.beta.min_value, band.beta.max_value = -5.0, -1.6
         band.K, band.alpha, band.xp, band.beta = parameters[0], parameters[1], parameters[2], parameters[3]
-        _set_energy_prior(band.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
+        _set_energy_prior(band.xp, band_peak_bounds)
         bb.K.prior = Log_uniform_prior(lower_bound=1e-10, upper_bound=1)
         bb.K, bb.kT = parameters[4], parameters[5]
         _set_energy_prior(bb.kT, thermal_bounds)
@@ -696,7 +711,7 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         
         # band.piv.min_value, band.piv.max_value = 1.0, 1e6
         band.K, band.alpha, band.xp, band.beta  = parameters[0], parameters[1], parameters[2], parameters[3]
-        _set_energy_prior(band.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
+        _set_energy_prior(band.xp, band_peak_bounds)
 
         mbb.K.prior = Log_uniform_prior(lower_bound=1e-10, upper_bound=1e3)
         mbb.m.prior = Uniform_prior(lower_bound=-2.5, upper_bound=1)
@@ -749,7 +764,7 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         pl.K.min_value,pl.K.max_value = 1e-8 ,1e1
         pl.index.min_value, pl.index.max_value = PL_INDEX_PRIOR_BOUNDS
         band.K, band.alpha, band.xp, band.beta, pl.K, pl.index = parameters[:6]
-        _set_energy_prior(band.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
+        _set_energy_prior(band.xp, band_peak_bounds)
         m = band + pl
 
         
@@ -859,10 +874,9 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         band.alpha.min_value, band.alpha.max_value = -1.5, 0.0
         band.beta.min_value, band.beta.max_value = -5, -1.6
         band.K,band.alpha,band.xp,band.beta = parameters[:4]
-        _set_energy_prior(band.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
+        _set_energy_prior(band.xp, band_peak_bounds)
 
-        bb.K.prior = Uniform_prior(lower_bound=1E-9,
-                                        upper_bound=1E1)
+        bb.K.prior = Log_uniform_prior(lower_bound=1e-9, upper_bound=1e1)
         bb.K, bb.kT = parameters[4], parameters[5]
         bb.K.min_value, bb.K.max_value = 1e-9, 1e1
         _set_energy_prior(bb.kT, thermal_bounds)
@@ -887,7 +901,7 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         band.alpha.min_value, band.alpha.max_value = -1.5, 0.0
         band.beta.min_value, band.beta.max_value = -5, -1.6
         band.K,band.alpha,band.xp,band.beta = parameters[:4]
-        _set_energy_prior(band.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
+        _set_energy_prior(band.xp, band_peak_bounds)
         gauss.F.prior = Log_uniform_prior(lower_bound=1e-8, upper_bound=1)
         # gauss.F.min_value, gauss.F.max_value = 1e-10, 1e4
         gauss.F,gauss.mu, gauss.sigma = parameters[4], parameters[5], parameters[6]
