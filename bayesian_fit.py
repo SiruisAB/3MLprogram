@@ -49,19 +49,16 @@ def _collect_boundary_warnings(model, param_dict: Dict[str, object], tol_frac: f
     free_params = getattr(model, "free_parameters", {}) or {}
     for pname, pobj in free_params.items():
         prior = getattr(pobj, "prior", None)
-        lo = getattr(prior, "lower_bound", None)
-        hi = getattr(prior, "upper_bound", None)
+        lo, hi = getattr(prior, "lower_bound", None), getattr(prior, "upper_bound", None)
         if lo is None:
             lo = getattr(pobj, "min_value", None)
         if hi is None:
             hi = getattr(pobj, "max_value", None)
-        lo = getattr(lo, "value", lo)
-        hi = getattr(hi, "value", hi)
+        lo, hi = getattr(lo, "value", lo), getattr(hi, "value", hi)
         if lo is None or hi is None:
             continue
         try:
-            lo_f = float(lo)
-            hi_f = float(hi)
+            lo_f, hi_f = float(lo), float(hi)
         except (TypeError, ValueError):
             continue
         if not (np.isfinite(lo_f) and np.isfinite(hi_f) and hi_f > lo_f):
@@ -82,12 +79,10 @@ def _collect_boundary_warnings(model, param_dict: Dict[str, object], tol_frac: f
             span = np.log10(hi_f) - np.log10(lo_f)
             if span <= 0:
                 continue
-            d_lo = (np.log10(val_pos) - np.log10(lo_f)) / span
-            d_hi = (np.log10(hi_f) - np.log10(min(val_pos, hi_f))) / span
+            d_lo, d_hi = (np.log10(val_pos) - np.log10(lo_f)) / span, (np.log10(hi_f) - np.log10(min(val_pos, hi_f))) / span
         else:
             span = hi_f - lo_f
-            d_lo = (val - lo_f) / span
-            d_hi = (hi_f - val) / span
+            d_lo, d_hi = (val - lo_f) / span, (hi_f - val) / span
         short_name = str(pname).split("GRB.spectrum.main.")[-1]
         if d_lo < tol_frac:
             warnings_out.append(f"{short_name}={val:.4g}@{lo_f:.4g}(low)")
@@ -97,23 +92,10 @@ def _collect_boundary_warnings(model, param_dict: Dict[str, object], tol_frac: f
 
 
 def _run_bayesian_analysis_for_model(
-    model_str: str,
-    grb_name: str,
-    bnname: str,
-    ra: float,
-    dec: float,
-    datalist,
-    plugins,
-    lat_plugin,
-    dets: List[str],
-    result_dir: str, #result_dir / model_str这里使用的是这样的
-    bin_start: float,
-    bin_end: float,
-    duration: float,
-    analysis_mode: str,
-    requested_analysis_mode: Optional[str] = None,
-    plot_style: Optional[dict] = None,
-    sampling_done_callback=None,
+    model_str: str, grb_name: str, bnname: str, ra: float, dec: float, datalist, plugins, lat_plugin, dets: List[str],
+    result_dir: str,  # result_dir / model_str
+    bin_start: float, bin_end: float, duration: float, analysis_mode: str, requested_analysis_mode: Optional[str] = None,
+    plot_style: Optional[dict] = None, sampling_done_callback=None,
 ) -> Dict:
     from grb_project.modelbuild import Blackbody, build_model
     from .separate_spectr import discrete_spectr
@@ -132,8 +114,7 @@ def _run_bayesian_analysis_for_model(
     _sampler_name = os.environ.get("GRB_SAMPLER", "dynesty_nested")
     bs.set_sampler(_sampler_name)
     # review 专用：允许用环境变量覆盖采样器参数（默认与正式流程一致：700 / 0.1）
-    _n_live_points = int(os.environ.get("GRB_NLIVE_POINTS", "700"))
-    _dlogz = float(os.environ.get("GRB_DLOGZ", "0.1"))
+    _n_live_points, _dlogz = int(os.environ.get("GRB_NLIVE_POINTS", "700")), float(os.environ.get("GRB_DLOGZ", "0.1"))
     # dynesty>=3.0 (threeML>=2.5) API: setup() 只收 nlive/bound;
     # dlogz/sample 等运行参数经 BayesianAnalysis.sample() 透传给 run_nested()。
     # threeML 2.6.1 包装层: setup(**kwargs) 会透传给 dynesty.NestedSampler 构造器,
@@ -153,9 +134,8 @@ def _run_bayesian_analysis_for_model(
         # 然后让 3ML 后处理在同名目录下找到它。故 chain_name 仍传短前缀。
         _mn_prefix = os.path.join(result_dir, _mn_dir, "mn-")
         os.makedirs(os.path.dirname(_mn_prefix), exist_ok=True)
-        bs.sampler.setup(n_live_points=int(os.environ.get("GRB_MN_NLIVE", "1400")), chain_name=_mn_prefix,
-                         resume=False, auto_clean=True, importance_nested_sampling=False,
-                         multimodal=True, const_efficiency_mode=False,
+        bs.sampler.setup(n_live_points=int(os.environ.get("GRB_MN_NLIVE", "1400")), chain_name=_mn_prefix, resume=False,
+                         auto_clean=True, importance_nested_sampling=False, multimodal=True, const_efficiency_mode=False,
                          evidence_tolerance=float(os.environ.get("GRB_MN_EVTOL", "0.5")),
                          max_modes=int(os.environ.get("GRB_MN_MAXMODES", "8")))
         # C 库截断名 -> 全名: analyzer 在 sample() 内部就会读链文件,
@@ -164,19 +144,10 @@ def _run_bayesian_analysis_for_model(
         import pymultinest.analyse as _pma
 
         def _mn_fix_files(basename):
-            _pairs = [
-                # Analyzer 期望名(C 库截断后实际落盘名)
-                ("post_equal_we", "post_equal_weights.dat"),
-                ("post_separate", "post_separate.dat"),
-                ("stats.dat", "stats.dat"),
-                ("summary.txt", "summary.txt"),
-                ("ev.dat", "ev.dat"),
-                (".txt", ".txt"),
-            ]
-            for _s, _f in _pairs:
-                _src = basename + _s
-                _dst = basename + _f
-                if _s != _f and os.path.exists(_src) and not os.path.exists(_dst):
+            # Only truncated filenames need a copy for the Analyzer.
+            for _s, _f in (("post_equal_we", "post_equal_weights.dat"), ("post_separate", "post_separate.dat")):
+                _src, _dst = basename + _s, basename + _f
+                if os.path.exists(_src) and not os.path.exists(_dst):
                     _sh.copy(_src, _dst)
 
         _OrigAnalyzer = _pma.Analyzer
@@ -320,8 +291,7 @@ def _run_bayesian_analysis_for_model(
 
     stat_frame = bs.results.get_statistic_measure_frame()
     stat_measures = stat_frame["statistical measures"]
-    aic = stat_measures["AIC"]
-    bic = stat_measures["BIC"]
+    aic, bic = stat_measures["AIC"], stat_measures["BIC"]
     raw_dic = stat_measures.get("DIC", float("nan")) if hasattr(stat_measures, "get") else float("nan")
     try:
         dic = float(raw_dic)
@@ -340,8 +310,7 @@ def _run_bayesian_analysis_for_model(
     #    的外推也算进去，硬谱暴平白高出近三成（beta=-2.2 时占 27.8%），两类不可比。
     #  * 全拟合能段（gbm+lat 到 1e8 keV）是模型实际覆盖的范围，FTot 与 FBB 用它，
     #    两者同段，故 FBB/FTot 内部自洽。
-    emin = 8 * u.keV
-    fiducial_emax = 3.0e4 * u.keV
+    emin, fiducial_emax = 8 * u.keV, 3.0e4 * u.keV
     emax = 1e8 * u.keV if "lat" in analysis_mode.lower() else fiducial_emax
     flux_fiducial = bs.results.get_flux(ene_min=emin, ene_max=fiducial_emax)
     flux_total = bs.results.get_flux(ene_min=emin, ene_max=emax)
@@ -357,8 +326,7 @@ def _run_bayesian_analysis_for_model(
         value = values.iloc[0] if hasattr(values, "iloc") else values[0]
         return value
 
-    flux_fiducial_value = _first_flux_value(flux_fiducial)
-    flux_total_value = _first_flux_value(flux_total)
+    flux_fiducial_value, flux_total_value = _first_flux_value(flux_fiducial), _first_flux_value(flux_total)
     fluence = flux_fiducial_value * (bin_end - bin_start)
 
     param_dict: Dict[str, float] = {}
@@ -395,12 +363,8 @@ def _run_bayesian_analysis_for_model(
     # （bn171011810 gbm 2.59、bn220228438 1.35 等）。
     # 新定义：FBB = 后验 BB 通量中位数（与 FTot 同法同点集）；同时给出 16/84% 分位。
     # BB 通量对 K 线性：BBflux(K,kT) = K * Phi(kT)，Phi 预计算插值，逐样本求值。
-    f_bb = float("nan")
-    f_bb_q16 = float("nan")
-    f_bb_q84 = float("nan")
-    _fbb_pointwise = float("nan")
-    emin_keV = float(emin.to_value(u.keV))
-    emax_keV = float(emax.to_value(u.keV))
+    f_bb, f_bb_q16, f_bb_q84, _fbb_pointwise = float("nan"), float("nan"), float("nan"), float("nan")
+    emin_keV, emax_keV = float(emin.to_value(u.keV)), float(emax.to_value(u.keV))
 
     def _bb_flux_unit_k(kT_keV: float, n: int = 2048) -> float:
         bb = Blackbody()
@@ -465,8 +429,7 @@ def _run_bayesian_analysis_for_model(
                 smat = np.asarray(_smp, dtype=float).T
             smat_ok = smat is not None and smat.ndim == 2 and smat.shape[0] > 0 and smat.shape[1] == n_par
             if smat_ok:
-                k_s = np.clip(smat[:, k_i], 0.0, None)
-                kt_s = smat[:, kt_i]
+                k_s, kt_s = np.clip(smat[:, k_i], 0.0, None), smat[:, kt_i]
                 ok = np.isfinite(k_s) & np.isfinite(kt_s) & (kt_s > 0)
                 fbb_s = k_s[ok] * _phi_of(kt_s[ok])
                 fbb_s = fbb_s[np.isfinite(fbb_s)]
@@ -534,31 +497,15 @@ def _run_bayesian_analysis_for_model(
     )
 
     summary_entry: Dict[str, object] = {
-        "grb_name": grb_name,
-        "bnname": bnname,
-        "model": model_str,
-        "analysis_mode": analysis_mode,
-        "AIC": aic,
-        "BIC": bic,
-        "DIC": dic,
-        "dic_anomaly": dic_anomaly,
-        "boundary_warnings": "; ".join(boundary_warnings),
-        "effective_area_factors": eff_area_factors,
+        "grb_name": grb_name, "bnname": bnname, "model": model_str, "analysis_mode": analysis_mode,
+        "AIC": aic, "BIC": bic, "DIC": dic, "dic_anomaly": dic_anomaly,
+        "boundary_warnings": "; ".join(boundary_warnings), "effective_area_factors": eff_area_factors,
         # Flux / Fluence 走基准能段（跨暴可比）；FTot 走全拟合能段（与 FBB 同段）。
-        "Flux(erg/cm2/s)": flux_fiducial_value.value,
-        "FTot(erg/cm2/s)": flux_total_value.value,
-        "Fluence(erg/cm2)": fluence.value,
-        "FBB(erg/cm2/s)": f_bb,
-        "FBB_q16(erg/cm2/s)": f_bb_q16,
-        "FBB_q84(erg/cm2/s)": f_bb_q84,
-        "fBB": _fbb_pointwise,
-        "log_marginal_likelihood": log_marginal_likelihood,
-        "duration": duration,
-        "num_time_bins": 1,
-        "bin_start_time": bin_start,
-        "bin_end_time": bin_end,
-        "bin_duration": bin_end - bin_start,
-        "reproducibility_dir": reproducibility_dir,
+        "Flux(erg/cm2/s)": flux_fiducial_value.value, "FTot(erg/cm2/s)": flux_total_value.value,
+        "Fluence(erg/cm2)": fluence.value, "FBB(erg/cm2/s)": f_bb, "FBB_q16(erg/cm2/s)": f_bb_q16,
+        "FBB_q84(erg/cm2/s)": f_bb_q84, "fBB": _fbb_pointwise, "log_marginal_likelihood": log_marginal_likelihood,
+        "duration": duration, "num_time_bins": 1, "bin_start_time": bin_start, "bin_end_time": bin_end,
+        "bin_duration": bin_end - bin_start, "reproducibility_dir": reproducibility_dir,
     }
     summary_entry.update(param_dict)
     return summary_entry

@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Optional, Sequence
 
@@ -122,28 +122,10 @@ class GRBRunOverrides:
     effective_area_sigma: Optional[float] = None
 
     def is_empty(self) -> bool:
-        return all(getattr(self, k) is None for k in ("grbname", "t0", "t1", "trigger_met", "ra", "dec", "lat_three_ml_full",
-                   "plot_joint_lightcurve", "gbm_start", "gbm_stop", "gbm_display_pad_before_s", "gbm_display_pad_after_s",
-                   "lightcurve_include_lat", "lightcurve_lat_prob_threshold", "lightcurve_nai_bands_kev",
-                   "lightcurve_bgo_band_kev", "lightcurve_active_interval", "lightcurve_background_intervals", "models",
-                   "parallel_models", "model_workers", "model_fit_timeout_s", "plot_style", "special_yaml",
-                   "special_burst_name", "exclude_bti", "bti_registry_yaml", "effective_area_correction",
-                   "effective_area_bounds", "effective_area_prior", "effective_area_sigma"))
+        return all(getattr(self, f.name) is None for f in fields(GRBRunOverrides))
 
 
 def run_overrides_from_config(cfg: GRBProjectConfig) -> Optional[GRBRunOverrides]:
-    ov = GRBRunOverrides(
-        grbname=cfg.grbname, t0=cfg.t0, t1=cfg.t1, trigger_met=cfg.trigger_met, ra=cfg.ra, dec=cfg.dec,
-        lat_three_ml_full=cfg.lat_three_ml_full, plot_joint_lightcurve=cfg.plot_joint_lightcurve, gbm_start=cfg.gbm_start,
-        gbm_stop=cfg.gbm_stop, gbm_display_pad_before_s=cfg.gbm_display_pad_before_s,
-        gbm_display_pad_after_s=cfg.gbm_display_pad_after_s, lightcurve_include_lat=cfg.lightcurve_include_lat,
-        lightcurve_lat_prob_threshold=cfg.lightcurve_lat_prob_threshold, lightcurve_nai_bands_kev=cfg.lightcurve_nai_bands_kev,
-        lightcurve_bgo_band_kev=cfg.lightcurve_bgo_band_kev, lightcurve_active_interval=cfg.lightcurve_active_interval,
-        lightcurve_background_intervals=cfg.lightcurve_background_intervals, models=cfg.models,
-        parallel_models=cfg.parallel_models, model_workers=cfg.model_workers, model_fit_timeout_s=cfg.model_fit_timeout_s,
-        plot_style=cfg.plot_style, special_yaml=cfg.special_yaml, special_burst_name=cfg.special_burst_name,
-        exclude_bti=cfg.exclude_bti, bti_registry_yaml=cfg.bti_registry_yaml,
-        effective_area_correction=cfg.effective_area_correction, effective_area_bounds=cfg.effective_area_bounds,
-        effective_area_prior=cfg.effective_area_prior, effective_area_sigma=cfg.effective_area_sigma,
-    )
+    # 新增覆盖项时不再需要同步维护两份独立的字段清单。
+    ov = GRBRunOverrides(**{f.name: getattr(cfg, f.name) for f in fields(GRBRunOverrides)})
     return None if ov.is_empty() else ov

@@ -96,16 +96,12 @@ def _truthy(value, default: bool = False) -> bool:
             return default
     except (TypeError, ValueError):
         pass
-    if isinstance(value, (int, float)):
-        return bool(value)
-    return str(value).strip().lower() in ("true", "1", "yes")
+    return bool(value) if isinstance(value, (int, float)) else str(value).strip().lower() in ('true', '1', 'yes')
 
 
 def _numeric(value) -> Optional[float]:
     v = pd.to_numeric(value, errors="coerce")
-    if pd.isna(v):
-        return None
-    return float(v)
+    return None if pd.isna(v) else float(v)
 
 
 def _gbm_dir_ready(bnname: str, data_dir: Path) -> bool:
@@ -117,8 +113,7 @@ def _lat_dir_ready(grb_name: str, lat_root: Path) -> bool:
     burst_dir = lat_root / grb_name
     if not burst_dir.is_dir():
         return False
-    has_events = any(any(burst_dir.glob(p)) for p in LAT_EVENT_PATTERNS)
-    has_sc = any(burst_dir.glob(LAT_SC_PATTERN))
+    has_events, has_sc = any(any(burst_dir.glob(p)) for p in LAT_EVENT_PATTERNS), any(burst_dir.glob(LAT_SC_PATTERN))
     return has_events and has_sc
 
 
@@ -187,10 +182,8 @@ def select_joint_targets(criteria: Optional[JointSelectionCriteria] = None, *, t
             continue
         # 5. 参数完备性
         met = _numeric(row.get("trigger_met"))
-        t0 = _numeric(row.get("T0"))
-        t1 = _numeric(row.get("T1"))
-        ra = _numeric(row.get("ra"))
-        dec = _numeric(row.get("dec"))
+        t0, t1 = _numeric(row.get("T0")), _numeric(row.get("T1"))
+        ra, dec = _numeric(row.get("ra")), _numeric(row.get("dec"))
         if None in (met, t0, t1, ra, dec) or t1 <= t0:
             drop(bn, "参数不完备（MET/RA/Dec/T0/T1）")
             continue

@@ -28,46 +28,15 @@ from scipy.ndimage import gaussian_filter1d
 from scipy.signal import find_peaks
 
 if __package__:
+    from .intervals import merge_intervals, parse_intervals
     from .config import default_data_dir, default_result_root
 else:  # python pulse_slicing.py
+    from intervals import merge_intervals, parse_intervals
     from config import default_data_dir, default_result_root
 
 DEFAULT_DATA_DIR = Path(default_data_dir())
 DEFAULT_RESULTS_ROOT = Path(default_result_root())
 DEFAULT_BTI_REGISTRY = Path(__file__).resolve().parent / "bti_registry.yaml"
-
-
-def parse_intervals(spec: str) -> List[Tuple[float, float]]:
-    out: List[Tuple[float, float]] = []
-    for part in str(spec or "").split(","):
-        part = part.strip()
-        if not part:
-            continue
-        if "--" in part:
-            a, b = part.split("--", 1)
-            t0, t1 = float(a), -float(b)
-        else:
-            idx = part.find("-", 1)
-            if idx <= 0:
-                continue
-            t0, t1 = float(part[:idx]), float(part[idx + 1 :])
-        if t1 > t0:
-            out.append((t0, t1))
-    return out
-
-
-def merge_intervals(intervals: Sequence[Tuple[float, float]]) -> List[Tuple[float, float]]:
-    cleaned = sorted((float(a), float(b)) for a, b in intervals if float(b) > float(a))
-    if not cleaned:
-        return []
-    merged: List[Tuple[float, float]] = [cleaned[0]]
-    for a, b in cleaned[1:]:
-        pa, pb = merged[-1]
-        if a <= pb + 1e-9:
-            merged[-1] = (pa, max(pb, b))
-        else:
-            merged.append((a, b))
-    return merged
 
 
 def subtract_intervals(t_start: float, t_stop: float, excludes: Sequence[Tuple[float, float]],
@@ -161,8 +130,7 @@ def load_burst_metadata(bnname: str, results_root: Optional[Path], meta_file: Op
         if bcats:
             try:
                 hdr = fits.getheader(bcats[-1], 0)
-                t90_s = hdr.get("T90_START")
-                t90_d = hdr.get("T90")
+                t90_s, t90_d = hdr.get("T90_START"), hdr.get("T90")
                 if t90_s is not None and t90_d is not None and float(t90_d) > 0:
                     out["active_interval"] = f"{float(t90_s):g}-{float(t90_s) + float(t90_d):g}"
             except Exception:
@@ -221,14 +189,11 @@ def kev_band_to_echan(tte_path: Path, emin_kev: float, emax_kev: float) -> Tuple
         eb = hdul["EBOUNDS"].data
         e_mid = 0.5 * (eb["E_MIN"] + eb["E_MAX"])
         idx = np.where((e_mid >= emin_kev) & (e_mid <= emax_kev))[0]
-        if len(idx) == 0:
-            return 0, len(e_mid) - 1
-        return int(idx[0]), int(idx[-1])
+        return (0, len(e_mid) - 1) if len(idx) == 0 else (int(idx[0]), int(idx[-1]))
 
 
-def load_summed_nai_events(
-    bnname: str, data_dir: Path, results_root: Path
-) -> Tuple[List[str], np.ndarray, np.ndarray, np.ndarray]:
+def load_summed_nai_events(bnname: str, data_dir: Path,
+                           results_root: Path) -> Tuple[List[str], np.ndarray, np.ndarray, np.ndarray]:
     """返回 (dets, t_8_900, t_8_50, t_50_300) 合并光子到达时间。"""
     grb_dir = data_dir / bnname
     dets = pick_nai_detectors(bnname, data_dir, results_root)
@@ -241,17 +206,15 @@ def load_summed_nai_events(
         with fits.open(p) as hdul:
             trig = float(hdul["PRIMARY"].header.get("TRIGTIME", hdul["EVENTS"].header.get("TRIGTIME", 0.0)))
             ev = hdul["EVENTS"].data
-            times = ev["TIME"].astype(np.float64) - trig
-            pha = ev["PHA"].astype(np.int32)
+            times, pha = ev["TIME"].astype(np.float64) - trig, ev["PHA"].astype(np.int32)
         t_full.append(times[(pha >= c0_full) & (pha <= c1_full)])
         t_low.append(times[(pha >= c0_lo) & (pha <= c1_lo)])
         t_high.append(times[(pha >= c0_hi) & (pha <= c1_hi)])
     return (dets, np.sort(np.concatenate(t_full)), np.sort(np.concatenate(t_low)), np.sort(np.concatenate(t_high)))
 
 
-def fit_polynomial_background(
-    events: np.ndarray, bkg_intervals: Sequence[Tuple[float, float]], dt_bkg: float = 1.0, deg: int = 2
-) -> np.poly1d:
+def fit_polynomial_background(events: np.ndarray, bkg_intervals: Sequence[Tuple[float, float]], dt_bkg: float = 1.0,
+                              deg: int = 2) -> np.poly1d:
     xs, ys = [], []
     for a, b in bkg_intervals:
         ev_seg = events[(events >= a) & (events < b)]
@@ -263,8 +226,7 @@ def fit_polynomial_background(
         ys.append(cnts / widths)
     if not xs:
         return np.poly1d([0.0])
-    x = np.concatenate(xs)
-    y = np.concatenate(ys)
+    x, y = np.concatenate(xs), np.concatenate(ys)
     use_deg = min(deg, max(0, len(x) // 4))
     coeffs = np.polyfit(x, y, use_deg)
     return np.poly1d(coeffs)
@@ -304,8 +266,7 @@ def detect_peak_valley_cuts(events: np.ndarray, poly_bkg: np.poly1d, t_start: fl
     dt_eff = float(edges[1] - edges[0])
 
     cnts, _ = np.histogram(win_events, bins=edges)
-    widths = np.diff(edges)
-    centers = 0.5 * (edges[:-1] + edges[1:])
+    widths, centers = np.diff(edges), 0.5 * (edges[:-1] + edges[1:])
     bkg_rate = np.maximum(0.0, poly_bkg(centers))
     raw_net_rate = cnts / widths - bkg_rate
     smooth_net = gaussian_filter1d(raw_net_rate, sigma=smooth_sigma_bins, mode="nearest")
@@ -500,13 +461,9 @@ def plot_pulse_cuts(bnname: str, nai_dets: List[str], t_low: np.ndarray, t_high:
         lbl = "Official GBM BTI (excluded)" if b_idx == 0 else None
         ax1.axvspan(b0, b1, facecolor="#cbd5e1", edgecolor="#475569", hatch="///", alpha=0.55, zorder=1, label=lbl)
         ax2.axvspan(b0, b1, facecolor="#cbd5e1", edgecolor="#475569", hatch="///", alpha=0.55, zorder=1)
-        ax1.text(
-            0.5 * (b0 + b1), ymax * 0.55,
-            f"BTI excluded\n{b0:.2f}-{b1:.2f}s",
-            ha="center", va="center", fontsize=7.6, color="#334155", fontweight="bold",
-            bbox=dict(boxstyle="round,pad=0.22", fc="#f8fafc", ec="#475569", alpha=0.92),
-            zorder=6,
-        )
+        ax1.text(0.5 * (b0 + b1), ymax * 0.55, f"BTI excluded\n{b0:.2f}-{b1:.2f}s", ha="center", va="center", fontsize=7.6,
+                 color="#334155", fontweight="bold",
+                 bbox=dict(boxstyle="round,pad=0.22", fc="#f8fafc", ec="#475569", alpha=0.92), zorder=6)
 
     for idx, seg in enumerate(res["segments"]):
         c = shades[idx % len(shades)]
@@ -517,24 +474,17 @@ def plot_pulse_cuts(bnname: str, nai_dets: List[str], t_low: np.ndarray, t_high:
             ax2.axvline(seg["start"], color="#dc2626", ls="--", lw=1.2, alpha=0.85)
         xm = 0.5 * (seg["start"] + seg["stop"])
         y_lbl = ymax * (0.95 if idx % 2 == 0 else 0.78)
-        ax1.text(
-            xm, y_lbl,
-            f"{seg['name']}\n{seg['start']:.2f}-{seg['stop']:.2f}s\nSNR={seg['snr']:.0f}",
-            ha="center", va="top", fontsize=7.2,
-            bbox=dict(boxstyle="round,pad=0.18", fc="white", ec="#94a3b8", alpha=0.90),
-        )
+        ax1.text(xm, y_lbl, f"{seg['name']}\n{seg['start']:.2f}-{seg['stop']:.2f}s\nSNR={seg['snr']:.0f}", ha="center",
+                 va="top", fontsize=7.2, bbox=dict(boxstyle="round,pad=0.18", fc="white", ec="#94a3b8", alpha=0.90))
 
     ax1.axhline(0, color="#94a3b8", ls=":", lw=0.9)
-    ax1.set_ylim(ymin, ymax)
-    ax1.set_ylabel("Net Count Rate (cnt/s)")
+    ax1.set(ylim=(ymin, ymax), ylabel="Net Count Rate (cnt/s)")
     ax1.legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=4, fontsize=8.0, frameon=True)
 
     ax2.step(centers, r_low, where="mid", color="#2563eb", lw=1.0, alpha=0.85, label="8-50 keV net rate")
     ax2.step(centers, r_high, where="mid", color="#ea580c", lw=1.0, alpha=0.85, label="50-300 keV net rate")
     ax2.axhline(0, color="#94a3b8", ls=":", lw=0.9)
-    ax2.set_xlim(t_start, t_stop)
-    ax2.set_xlabel("Time since Trigger (s)")
-    ax2.set_ylabel("Net Rate (cnt/s)")
+    ax2.set(xlim=(t_start, t_stop), xlabel="Time since Trigger (s)", ylabel="Net Rate (cnt/s)")
     ax2.legend(loc="upper right", fontsize=8.2, frameon=True)
 
     bti_note = f", BTI excluded: {len(res.get('bti_clipped', []))}" if res.get("bti_clipped") else ""
@@ -579,11 +529,10 @@ def process_burst(bnname: str, args) -> List[Dict]:
     poly_low = fit_polynomial_background(t_low, bkg_intervals, dt_bkg)
     poly_high = fit_polynomial_background(t_high, bkg_intervals, dt_bkg)
 
-    res = detect_cuts_excluding_bti(t_full, poly_full, t_start, t_stop, bti_intervals=bti_intervals,
-                                    dt=args.dt, smooth_sigma_bins=args.smooth_sigma,
-                                    min_peak_prominence_sigma=args.prom_sigma, min_peak_frac=args.min_peak_frac,
-                                    min_net_counts=args.min_net_counts, min_snr=args.min_snr, min_seg_dt=args.min_seg_dt,
-                                    single_pulse_split=args.single_pulse_split)
+    res = detect_cuts_excluding_bti(t_full, poly_full, t_start, t_stop, bti_intervals=bti_intervals, dt=args.dt,
+                                    smooth_sigma_bins=args.smooth_sigma, min_peak_prominence_sigma=args.prom_sigma,
+                                    min_peak_frac=args.min_peak_frac, min_net_counts=args.min_net_counts, min_snr=args.min_snr,
+                                    min_seg_dt=args.min_seg_dt, single_pulse_split=args.single_pulse_split)
 
     out_png = args.out_dir / f"{bnname}_pulse_cuts.png"
     plot_pulse_cuts(bnname, nai_dets, t_low, t_high, poly_low, poly_high, res, t_start, t_stop, out_png)

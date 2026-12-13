@@ -30,9 +30,9 @@ def _append_time_bin_info(df_summary: pd.DataFrame) -> None:
 def _compute_time_bin_analysis(df_summary: pd.DataFrame) -> List[Dict]:
     if df_summary.empty or "bin_start_time" not in df_summary.columns:
         return []
-    time_bin_analysis = (df_summary.groupby(["bnname", "bin_start_time", "bin_end_time"]) .agg({"AIC": ["mean", "std"],
-                         "BIC": ["mean", "std"], "log_marginal_likelihood": ["mean", "std"], "Flux(erg/cm2/s)": ["mean", "std"],
-                         "model": lambda x: ", ".join(x.unique())}) .round(4))
+    stats = {key: ["mean", "std"] for key in ("AIC", "BIC", "log_marginal_likelihood", "Flux(erg/cm2/s)")}
+    stats["model"] = lambda x: ", ".join(x.unique())
+    time_bin_analysis = df_summary.groupby(["bnname", "bin_start_time", "bin_end_time"]).agg(stats).round(4)
     time_bin_analysis.columns = ["_".join(col).strip() for col in time_bin_analysis.columns]
     time_bin_analysis.reset_index(inplace=True)
     return time_bin_analysis.to_dict("records")
@@ -101,11 +101,12 @@ def _export_grb_additional_formats(df_grb: pd.DataFrame, csv_path: str, grb_dir:
     grb_path = Path(grb_dir)
     base_name = grb_path.name
     flat_rows = df_grb.to_dict(orient="records")
-    json_flat_path = grb_path / f"{base_name}_allmodel.json"
-    yaml_flat_path = grb_path / f"{base_name}_allmodel.yaml"
-    json_flat_path.write_text(json.dumps(flat_rows, ensure_ascii=False, indent=2), encoding="utf-8")
-    yaml_flat_path.write_text(yaml.safe_dump(flat_rows, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    def write_formats(suffix, data):
+        stem = f"{base_name}_allmodel{suffix}"
+        (grb_path / f"{stem}.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        (grb_path / f"{stem}.yaml").write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
 
+    write_formats("", flat_rows)
     nested: Dict[str, Dict[str, Dict[str, object]]] = {}
     for row in flat_rows:
         grb_name = row.get("grb_name")
@@ -115,8 +116,7 @@ def _export_grb_additional_formats(df_grb: pd.DataFrame, csv_path: str, grb_dir:
             continue
         time_bin_identifier = row.get("time_bin_identifier")
         if not time_bin_identifier:
-            t0 = row.get("bin_start_time")
-            t1 = row.get("bin_end_time")
+            t0, t1 = row.get("bin_start_time"), row.get("bin_end_time")
             if isinstance(t0, (int, float)) and isinstance(t1, (int, float)):
                 time_bin_identifier = f"{bnname}_bin_{t0:.2f}_{t1:.2f}"
             else:
@@ -124,43 +124,18 @@ def _export_grb_additional_formats(df_grb: pd.DataFrame, csv_path: str, grb_dir:
         top_key = f"{grb_name}__{bnname}__{time_bin_identifier}"
         nested.setdefault(top_key, {})[model] = {k: v for k, v in row.items() if k not in {"grb_name", "bnname", "model"} and not k.startswith("cons") and v is not None and not (isinstance(v, float) and np.isnan(v))}
 
-    json_nested_path = grb_path / f"{base_name}_allmodel_nested.json"
-    yaml_nested_path = grb_path / f"{base_name}_allmodel_nested.yaml"
-    json_nested_path.write_text(json.dumps(nested, ensure_ascii=False, indent=2), encoding="utf-8")
-    yaml_nested_path.write_text(yaml.safe_dump(nested, allow_unicode=True, sort_keys=False), encoding="utf-8")
-
+    write_formats("_nested", nested)
     compact: Dict[str, Dict[str, object]] = {}
     for top_key, models in nested.items():
-        parts = top_key.split("__")
-        if len(parts) >= 3:
-            grb_name_key, bnname_key, time_bin_identifier = parts[0], parts[1], "__".join(parts[2:])
-        elif len(parts) == 2:
-            grb_name_key, bnname_key = parts
-            time_bin_identifier = f"{bnname_key}_bin_unknown"
-        else:
-            grb_name_key, bnname_key, time_bin_identifier = top_key, "", "bin_unknown"
-        meta: Dict[str, object] = {"bnname": bnname_key}
-        if isinstance(models, dict) and models:
-            first_payload = next(iter(models.values()))
-            if isinstance(first_payload, dict):
-                for k in {"analysis_mode", "num_time_bins", "bin_start_time", "bin_end_time", "bin_duration", "bin_relative_position", "bin_duration_ratio"}:
-                    if k in first_payload:
-                        meta[k] = first_payload[k]
-        if grb_name_key not in compact:
-            compact[grb_name_key] = {"bins": {}}
-        bins = compact[grb_name_key].setdefault("bins", {})
-        bin_entry = bins.get(time_bin_identifier, {})
-        if meta:
-            bin_entry["meta"] = meta
-        for model_name, cleaned_payload in models.items():
-            bin_entry[model_name] = cleaned_payload
-        bins[time_bin_identifier] = bin_entry
+        grb_name_key, bnname_key, time_bin_identifier = top_key.split("__", 2)
+        first_payload = next(iter(models.values()))
+        fields = {"analysis_mode", "num_time_bins", "bin_start_time", "bin_end_time", "bin_duration",
+                  "bin_relative_position", "bin_duration_ratio"}
+        meta = {"bnname": bnname_key, **{k: first_payload[k] for k in fields if k in first_payload}}
+        bins = compact.setdefault(grb_name_key, {"bins": {}})["bins"]
+        bins.setdefault(time_bin_identifier, {}).update({"meta": meta, **models})
 
-    json_nested_compact = grb_path / f"{base_name}_allmodel_nested_compact.json"
-    yaml_nested_compact = grb_path / f"{base_name}_allmodel_nested_compact.yaml"
-    json_nested_compact.write_text(json.dumps(compact, ensure_ascii=False, indent=2), encoding="utf-8")
-    yaml_nested_compact.write_text(yaml.safe_dump(compact, allow_unicode=True, sort_keys=False), encoding="utf-8")
-
+    write_formats("_nested_compact", compact)
     tex_path = grb_path / f"{base_name}_allmodel_table.tex"
     lines: List[str] = []
 
@@ -170,14 +145,8 @@ def _export_grb_additional_formats(df_grb: pd.DataFrame, csv_path: str, grb_dir:
         return "" if v == "" else str(v)
 
     for grb_name_key, entry in compact.items():
-        bins = entry.get("bins", {}) if isinstance(entry, dict) else {}
-        if not isinstance(bins, dict) or not bins:
-            continue
-        sample_meta: Dict[str, object] = {}
-        for _tb, _be in bins.items():
-            if isinstance(_be, dict) and isinstance(_be.get("meta", {}), dict):
-                sample_meta = _be["meta"]
-                break
+        bins = entry["bins"]
+        sample_meta = next(iter(bins.values()))["meta"]
         analysis_mode = str(sample_meta.get("analysis_mode", "gbm"))
         band_tex = r"$8$--$10^{8}$~keV" if "lat" in analysis_mode.lower() else r"$8$--$4\times10^{4}$~keV"
         bnname_key = str(sample_meta.get("bnname", ""))
@@ -190,30 +159,16 @@ def _export_grb_additional_formats(df_grb: pd.DataFrame, csv_path: str, grb_dir:
         lines.append(rf"\tablecolumns{{{n_columns}}}")
         lines.append(r"\tablewidth{0pt}")
         lines.append(r"\tablehead{")
-        lines.append(r"\colhead{Time bin (s)} &")
-        lines.append(r"\colhead{Model} &")
-        lines.append(r"\colhead{$\\alpha$} &")
-        lines.append(r"\colhead{$\\beta$} &")
+        headers = ["Time bin (s)", "Model", r"$\\alpha$", r"$\\beta$"]
         if has_pl_models:
-            lines.append(r"\colhead{$index$} &")
-        lines.append(r"\colhead{$E_{p}/E_{c}$} &")
-        lines.append(r"\colhead{$kT$} &")
-        lines.append(r"\colhead{$F_{BB}\\times10^{6}$} &")
-        lines.append(r"\colhead{$F_{Tot}\\times10^{6}$} &")
+            headers.append("$index$")
+        headers.extend(["$E_{p}/E_{c}$", "$kT$", r"$F_{BB}\\times10^{6}$", r"$F_{Tot}\\times10^{6}$"])
+        lines.extend(rf"\colhead{{{label}}} &" for label in headers)
         lines.append(r"\colhead{BIC} \\")
-        lines.append(r"\colhead{} &")
-        lines.append(r"\colhead{} &")
-        lines.append(r"\colhead{} &")
-        lines.append(r"\colhead{} &")
-        if has_pl_models:
-            lines.append(r"\colhead{} &")
-        lines.append(r"\colhead{} &")
+        lines.extend([r"\colhead{} &"] * (n_columns - 4))
         lines.append(r"\colhead{(keV)} &")
-        lines.append(r"\colhead{(erg cm$^{-2}$ s$^{-1}$)} &")
-        lines.append(r"\colhead{(erg cm$^{-2}$ s$^{-1}$)} &")
-        lines.append(r"\colhead{}")
-        lines.append(r"}")
-        lines.append(r"\startdata")
+        lines.extend([r"\colhead{(erg cm$^{-2}$ s$^{-1}$)} &"] * 2)
+        lines.extend([r"\colhead{}", "}", r"\startdata"])
 
         def _bin_sort_key(item: Tuple[str, Dict[str, object]]) -> float:
             ident, be = item
@@ -227,8 +182,7 @@ def _export_grb_additional_formats(df_grb: pd.DataFrame, csv_path: str, grb_dir:
             if not isinstance(bin_entry, dict):
                 continue
             meta = bin_entry.get("meta", {}) if isinstance(bin_entry.get("meta", {}), dict) else {}
-            t_start = meta.get("bin_start_time", "")
-            t_end = meta.get("bin_end_time", "")
+            t_start, t_end = meta.get("bin_start_time", ""), meta.get("bin_end_time", "")
             bin_label = f"{t_start:.2f}–{t_end:.2f}" if isinstance(t_start, (int, float)) and isinstance(t_end, (int, float)) else str(time_bin_identifier)
             if prev_bin_label is not None and bin_label != prev_bin_label:
                 lines.append(r"\hline")
@@ -241,10 +195,11 @@ def _export_grb_additional_formats(df_grb: pd.DataFrame, csv_path: str, grb_dir:
                 f_tot = payload.get("FTot(erg/cm2/s)", payload.get("Flux(erg/cm2/s)", ""))
                 f_bb = payload.get("FBB(erg/cm2/s)", "")
 
-                def _pick_pair(d: Dict[str, object], candidates: List[Tuple[str, str]]) -> Tuple[object, object]:
-                    for v_key, e_key in candidates:
-                        if v_key in d:
-                            return d.get(v_key, ""), d.get(e_key, "")
+                def _pick_pair(*names):
+                    for name in names:
+                        key = f"GRB.spectrum.main.{name}"
+                        if key + "_value" in payload:
+                            return payload[key + "_value"], payload.get(key + "_error", "")
                     return "", ""
 
                 def _fmt_pm(v: object, e: object, sci: bool = False) -> str:
@@ -255,39 +210,19 @@ def _export_grb_additional_formats(df_grb: pd.DataFrame, csv_path: str, grb_dir:
                         return v_s
                     return ""
 
-                alpha_v, alpha_e = _pick_pair(payload, [
-                    ("GRB.spectrum.main.Band.alpha_value", "GRB.spectrum.main.Band.alpha_error"),
-                    ("GRB.spectrum.main.composite.alpha_1_value", "GRB.spectrum.main.composite.alpha_1_error"),
-                    ("GRB.spectrum.main.Cutoff_powerlaw.index_value", "GRB.spectrum.main.Cutoff_powerlaw.index_error"),
-                    ("GRB.spectrum.main.composite.index_1_value", "GRB.spectrum.main.composite.index_1_error"),
-                ])
-                beta_v, beta_e = _pick_pair(payload, [
-                    ("GRB.spectrum.main.Band.beta_value", "GRB.spectrum.main.Band.beta_error"),
-                    ("GRB.spectrum.main.composite.beta_1_value", "GRB.spectrum.main.composite.beta_1_error"),
-                ])
-                epeak_or_ec_v, epeak_or_ec_e = _pick_pair(payload, [
-                    ("GRB.spectrum.main.Band.xp_value", "GRB.spectrum.main.Band.xp_error"),
-                    ("GRB.spectrum.main.composite.xp_1_value", "GRB.spectrum.main.composite.xp_1_error"),
-                    ("GRB.spectrum.main.Cutoff_powerlaw.xc_value", "GRB.spectrum.main.Cutoff_powerlaw.xc_error"),
-                    ("GRB.spectrum.main.composite.xc_1_value", "GRB.spectrum.main.composite.xc_1_error"),
-                    ("GRB.spectrum.main.NonDissipativePhotosphere.ec_value", "GRB.spectrum.main.NonDissipativePhotosphere.ec_error"),
-                ])
-                kt_v, kt_e = _pick_pair(payload, [
-                    ("GRB.spectrum.main.Blackbody.kT_value", "GRB.spectrum.main.Blackbody.kT_error"),
-                    ("GRB.spectrum.main.composite.kT_1_value", "GRB.spectrum.main.composite.kT_1_error"),
-                    ("GRB.spectrum.main.composite.kT_2_value", "GRB.spectrum.main.composite.kT_2_error"),
-                ])
-                pl_index_v, pl_index_e = _pick_pair(payload, [
-                    ("GRB.spectrum.main.composite.index_2_value", "GRB.spectrum.main.composite.index_2_error"),
-                    ("GRB.spectrum.main.Powerlaw.index_value", "GRB.spectrum.main.Powerlaw.index_error"),
-                ])
+                alpha = _pick_pair("Band.alpha", "composite.alpha_1", "Cutoff_powerlaw.index", "composite.index_1")
+                beta = _pick_pair("Band.beta", "composite.beta_1")
+                peak = _pick_pair("Band.xp", "composite.xp_1", "Cutoff_powerlaw.xc", "composite.xc_1",
+                                  "NonDissipativePhotosphere.ec")
+                kt = _pick_pair("Blackbody.kT", "composite.kT_1", "composite.kT_2")
+                pl_index = _pick_pair("composite.index_2", "Powerlaw.index")
                 display_model = {"comp": "CPL", "blackbody": "BB", "band+bb": "Band+BB", "comp+bb": "CPL+BB", "band+pl": "Band+PL", "comp+pl": "CPL+PL", "pl+bb": "PL+BB"}.get(model_name, model_name)
                 def _fmt_f6(v: object) -> str:
                     return f"{float(v)*1e6:.3f}" if isinstance(v, (int, float)) and not isinstance(v, bool) else ""
-                line_parts = [bin_label, display_model, _fmt_pm(alpha_v, alpha_e), _fmt_pm(beta_v, beta_e)]
+                line_parts = [bin_label, display_model, _fmt_pm(*alpha), _fmt_pm(*beta)]
                 if has_pl_models:
-                    line_parts.append(_fmt_pm(pl_index_v, pl_index_e))
-                line_parts.extend([_fmt_pm(epeak_or_ec_v, epeak_or_ec_e), _fmt_pm(kt_v, kt_e), _fmt_f6(f_bb), _fmt_f6(f_tot), _fmt(bic)])
+                    line_parts.append(_fmt_pm(*pl_index))
+                line_parts.extend([_fmt_pm(*peak), _fmt_pm(*kt), _fmt_f6(f_bb), _fmt_f6(f_tot), _fmt(bic)])
                 lines.append(" & ".join(line_parts) + r" \\")
 
         lines.append(r"\enddata")

@@ -80,8 +80,7 @@ def _param_errors_from_fits(fits_path: Path) -> dict:
         t = h[1].data
         names = [str(n) for n in t.field("NAME")]
         vals = np.asarray(t.field("VALUE"), dtype=float)
-        neg = np.asarray(t.field("NEGATIVE_ERROR"), dtype=float)
-        pos = np.asarray(t.field("POSITIVE_ERROR"), dtype=float)
+        neg, pos = np.asarray(t.field("NEGATIVE_ERROR"), dtype=float), np.asarray(t.field("POSITIVE_ERROR"), dtype=float)
     for nm, v, n, p in zip(names, vals, neg, pos):
         clean = nm.replace(":", "_").replace("+", "_").replace(" ", "_")
         out[f"{clean}_value"] = float(v)
@@ -114,18 +113,14 @@ def _build_row(burst_dir: Path, model_dir: Path, bundle: Path) -> dict:
     meta = json.loads((burst_dir / "run_metadata.json").read_text(encoding="utf-8"))
     model_str = fp["model"]
     analysis_mode = fp["analysis_mode"]
-    bin_start = float(fp["bin_start_s"])
-    bin_end = float(fp["bin_end_s"])
+    bin_start, bin_end = float(fp["bin_start_s"]), float(fp["bin_end_s"])
 
     # 用合适模式重建模型
     build_model = _import_build_model()
 
     # 与 bayesian_fit 的口径一致：Flux 固定为 8 keV–30 MeV，
     # FTot 在联合模式下延伸到 LAT 的 1e8 keV。模型按实际模式构建。
-    if "lat" in analysis_mode.lower():
-        total_emax_kev, model_mode = EMAX_KEV, "gbm+lat"
-    else:
-        total_emax_kev, model_mode = 3.0e4, "gbm"
+    (total_emax_kev, model_mode) = (EMAX_KEV, 'gbm+lat') if 'lat' in analysis_mode.lower() else (30000.0, 'gbm')
     model = build_model(model_str, analysis_mode=model_mode)
     flux_med, flux_lo, flux_hi = _flux_from_samples(model, samples, pnames, 3.0e4)
     flux_total_med, _, _ = _flux_from_samples(model, samples, pnames, total_emax_kev)

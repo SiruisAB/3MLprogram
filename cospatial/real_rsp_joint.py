@@ -27,6 +27,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from . import bayesian as b02, fullsample as w03, theory as t01
+from .theory import C, M_P, M_E_KEV, SIGMA_T, SIGMA_SB, KEV_TO_K, KEV_TO_ERG
 
 ROOT = Path("/home/mxr/lee/gbmtest")
 RESULTS_V8 = ROOT / "results_pop_joint_v8_20261114"
@@ -34,13 +35,6 @@ RES_240905 = ROOT / "results_240905b_2bin/bn240905186"
 OUT_DIR = ROOT / "cospatial_study"
 FIG_DIR = OUT_DIR / "figures"
 
-C = t01.C
-M_P = t01.M_P
-M_E_KEV = t01.M_E_KEV
-SIGMA_T = t01.SIGMA_T
-SIGMA_SB = t01.SIGMA_SB
-KEV_TO_K = t01.KEV_TO_K
-KEV_TO_ERG = t01.KEV_TO_ERG
 
 def _configure_plot_style() -> None:
     plt.rcParams.update({"font.size": 10.2, "axes.linewidth": 1.1, "xtick.direction": "in", "ytick.direction": "in",
@@ -88,8 +82,7 @@ def forward_folded_poisson_profile(bnname: str, z: float, dl: float, samples: di
 
     # Precompute sample-by-sample intrinsic RSP unattenuated rate & Pe'er Gamma_ph & tau(1; E_i)
     lam_tau0_mat = np.zeros((n_s, len(obs)))
-    gamma_draws = np.zeros(n_s)
-    r_ph_draws = np.zeros(n_s)
+    gamma_draws, r_ph_draws = np.zeros(n_s), np.zeros(n_s)
     r_rs_draws = np.zeros(n_s)
     phi_band_s = np.zeros((n_s, len(em)))
     tau_unit_at_em = np.zeros((n_s, len(em)))  # tau_gg at q=1 and fixed Gamma=1.0 -> scale as Gamma^{2*beta-2} * g(q)
@@ -137,8 +130,7 @@ def forward_folded_poisson_profile(bnname: str, z: float, dl: float, samples: di
     phi_band_s = phi_band_s[valid_mask]
     lam_tau0_mat = lam_tau0_mat[valid_mask]
     tau_unit_at_em = tau_unit_at_em[valid_mask]
-    gamma_draws = gamma_draws[valid_mask]
-    beta_draws = beta_draws[valid_mask]
+    gamma_draws, beta_draws = gamma_draws[valid_mask], beta_draws[valid_mask]
     r_rs_draws = r_rs_draws[valid_mask]
     n_v = len(gamma_draws)
 
@@ -235,15 +227,7 @@ def analyze_240905b_real_2bin_rsp():
         eb = rh["EBOUNDS"].data
         expo2 = float(ph["SPECTRUM"].header["EXPOSURE"])
         obs2 = ph["SPECTRUM"].data["COUNTS"].astype(float)
-        drm2 = np.zeros((len(mat), len(eb)), dtype=float)
-        for i, row in enumerate(mat):
-            if int(row["N_GRP"]) == 0: continue
-            fc, nc, mv = np.atleast_1d(row["F_CHAN"]), np.atleast_1d(row["N_CHAN"]), np.atleast_1d(row["MATRIX"])
-            ptr = 0
-            for g in range(int(row["N_GRP"])):
-                c0, cl = int(fc[g]) - 1, int(nc[g])
-                drm2[i, c0:c0+cl] = mv[ptr:ptr+cl]
-                ptr += cl
+        drm2 = w03._response_matrix(mat, eb)
         elo, ehi = mat["ENERG_LO"].astype(float), mat["ENERG_HI"].astype(float)
         em, de = np.sqrt(elo * ehi), ehi - elo
 
@@ -263,15 +247,10 @@ def analyze_240905b_real_2bin_rsp():
         for i in range(len(s["K1"])):
             k1, a1, xp1, b1, k2, kt2 = s["K1"][i], s["alpha1"][i], s["xp1"][i], s["beta1"][i], s["K2"][i], s["kT2"][i]
             if mod == "band+bb":
-                f_b1 = integrate.trapezoid(e_1000 * w03.astromodels_band_vec(e_1000, k1, a1, xp1, b1) * KEV_TO_ERG, e_1000)
-                f_bb1 = integrate.trapezoid(e_1000 * w03.astromodels_bb_vec(e_1000, k2, kt2) * KEV_TO_ERG, e_1000)
-                f_b4 = integrate.trapezoid(e_40m * w03.astromodels_band_vec(e_40m, k1, a1, xp1, b1) * KEV_TO_ERG, e_40m)
-                f_bb4 = integrate.trapezoid(e_40m * w03.astromodels_bb_vec(e_40m, k2, kt2) * KEV_TO_ERG, e_40m)
-                f_b10 = integrate.trapezoid(e_100m * w03.astromodels_band_vec(e_100m, k1, a1, xp1, b1) * KEV_TO_ERG, e_100m)
-                f_bb10 = integrate.trapezoid(e_100m * w03.astromodels_bb_vec(e_100m, k2, kt2) * KEV_TO_ERG, e_100m)
-                fbb_1m.append(f_bb1 / (f_b1 + f_bb1))
-                fbb_40m.append(f_bb4 / (f_b4 + f_bb4))
-                fbb_100m.append(f_bb10 / (f_b10 + f_bb10))
+                for grid, fractions in ((e_1000, fbb_1m), (e_40m, fbb_40m), (e_100m, fbb_100m)):
+                    band_flux = integrate.trapezoid(grid * w03.astromodels_band_vec(grid, k1, a1, xp1, b1) * KEV_TO_ERG, grid)
+                    bb_flux = integrate.trapezoid(grid * w03.astromodels_bb_vec(grid, k2, kt2) * KEV_TO_ERG, grid)
+                    fractions.append(bb_flux / (band_flux + bb_flux))
             phi = w03.astromodels_band_vec(em, k1, a1, xp1, b1) + (w03.astromodels_bb_vec(em, k2, kt2) if mod == "band+bb" else 0.0)
             lat_pred.append(float(np.sum(((phi * de) @ drm2) * expo_use)))
         pred_med = float(np.median(lat_pred))
@@ -303,8 +282,7 @@ def main(out_dir: Path | str | None = None, root: Path | str | None = None):
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     FIG_DIR.mkdir(parents=True, exist_ok=True)
     _configure_plot_style()
-    df_clean = pd.read_csv(OUT_DIR / "cospatial_clean_sample.csv")
-    df_all = pd.read_csv(OUT_DIR / "cospatial_master_sample.csv")
+    df_clean, df_all = pd.read_csv(OUT_DIR / "cospatial_clean_sample.csv"), pd.read_csv(OUT_DIR / "cospatial_master_sample.csv")
 
     print("\n=== FULL SAMPLE CLOCK & BTI AUDIT ===")
     n_tstart_off = int((df_all["tstart_minus_trig_t0"].abs() > 0.05).sum())
@@ -363,20 +341,15 @@ def main(out_dir: Path | str | None = None, root: Path | str | None = None):
     pop_rows = []
     db_p = df_clean["delta_beta_prompt"].dropna()
     db_e = df_clean["delta_beta_ext_mismatched"].dropna()
-    pop_rows.append({"metric": "prompt_matched_delta_beta", "n": len(db_p), "median": round(db_p.median(), 4),
-                     "mean": round(db_p.mean(), 4), "frac_LAT_harder_lt0": round(float((db_p < 0).mean()), 4),
-                     "wilcoxon_p": float(stats.wilcoxon(db_p).pvalue) if len(db_p) >= 6 else np.nan})
-    pop_rows.append({"metric": "extended_xlsx_delta_beta_mismatched", "n": len(db_e), "median": round(db_e.median(), 4),
-                     "mean": round(db_e.mean(), 4), "frac_LAT_harder_lt0": round(float((db_e < 0).mean()), 4),
-                     "wilcoxon_p": float(stats.wilcoxon(db_e).pvalue) if len(db_e) >= 6 else np.nan})
     sub_lag = df_clean.dropna(subset=["dcf_lag_s"])
-    pop_rows.append({"metric": "clean_DCF_lag_s", "n": len(sub_lag), "median": round(sub_lag["dcf_lag_s"].median(), 4),
-                     "mean": round(sub_lag["dcf_lag_s"].mean(), 4), "frac_LAT_harder_lt0": round(float((sub_lag["dcf_lag_s"] > 0).mean()), 4),
-                     "wilcoxon_p": float(stats.wilcoxon(sub_lag["dcf_lag_s"]).pvalue) if len(sub_lag) >= 6 else np.nan})
     sub_r0 = df_clean.dropna(subset=["pearson_r0"])
-    pop_rows.append({"metric": "clean_zero_lag_Pearson_r0", "n": len(sub_r0), "median": round(sub_r0["pearson_r0"].median(), 4),
-                     "mean": round(sub_r0["pearson_r0"].mean(), 4), "frac_LAT_harder_lt0": round(float((sub_r0["pearson_p0"] < 0.01).mean()), 4),
-                     "wilcoxon_p": float(stats.wilcoxon(sub_r0["pearson_r0"]).pvalue) if len(sub_r0) >= 6 else np.nan})
+    for metric, values, condition in (("prompt_matched_delta_beta", db_p, db_p < 0),
+                                      ("extended_xlsx_delta_beta_mismatched", db_e, db_e < 0),
+                                      ("clean_DCF_lag_s", sub_lag["dcf_lag_s"], sub_lag["dcf_lag_s"] > 0),
+                                      ("clean_zero_lag_Pearson_r0", sub_r0["pearson_r0"], sub_r0["pearson_p0"] < 0.01)):
+        pop_rows.append({"metric": metric, "n": len(values), "median": round(values.median(), 4),
+                         "mean": round(values.mean(), 4), "frac_LAT_harder_lt0": round(float(condition.mean()), 4),
+                         "wilcoxon_p": float(stats.wilcoxon(values).pvalue) if len(values) >= 6 else np.nan})
     df_pop = pd.DataFrame(pop_rows)
     df_pop.to_csv(OUT_DIR / "population_empirical_summary.csv", index=False)
     print("\n=== CLEAN POPULATION EMPIRICAL SUMMARY ===")
@@ -419,8 +392,7 @@ def main(out_dir: Path | str | None = None, root: Path | str | None = None):
                  label=rf"Extended-window xlsx (mismatched, $n={len(db_e)}$, med=${db_e.median():+.2f}$)")
     ax2.axvline(0.0, color="#0f172a", ls="--", lw=1.4, label=r"$\beta_{\rm Band} = \Gamma_{\rm LAT}$ ($\delta\beta=0$)")
     ax2.set_xlabel(r"Spectral Slope Difference $\delta\beta \equiv \beta_{\rm Band} - \Gamma_{\rm LAT}$ ($\delta\beta < 0$: LAT Harder)")
-    ax2.set_ylabel("Probability Density")
-    ax2.set_ylim(0.0, 1.48)
+    ax2.set(ylabel="Probability Density", ylim=(0.0, 1.48))
     ax2.set_title(r"(b) Fixing R11 Window Mismatch: Prompt vs Afterglow $\delta\beta$")
     ax2.legend(loc="upper right", fontsize=8.0, frameon=True)
     ax2.grid(True, ls=":", alpha=0.35)
@@ -448,8 +420,7 @@ def main(out_dir: Path | str | None = None, root: Path | str | None = None):
                 ax1.annotate(bn[:8], (rr["Gamma_gg1_samples_med"], rr["Gamma_ph_samples_med"]),
                              xytext=(ox, oy), textcoords="offset points", fontsize=7.6)
         ax1.plot([40, 3000], [40, 3000], "k--", lw=1.6, label=r"$\Gamma_{\rm ph} = \Gamma_{\gamma\gamma}(1)$")
-        ax1.set_xscale("log"); ax1.set_yscale("log")
-        ax1.set_xlim(40, 3200); ax1.set_ylim(40, 3200)
+        ax1.set(xscale="log", yscale="log", xlim=(40, 3200), ylim=(40, 3200))
         ax1.set_xlabel(r"Real SAMPLES Lithwick–Sari $\Gamma_{\gamma\gamma}(1)$ (resolved MVT only)")
         ax1.set_ylabel(r"Real Correlated SAMPLES Pe'er+2007 $\Gamma_{\rm ph}$ ($Y\sim\mathrm{LogU}[2,10]$)")
         ax1.set_title("(a) Real Clean BB+z Bursts: Correlated Posterior Check")
@@ -466,8 +437,7 @@ def main(out_dir: Path | str | None = None, root: Path | str | None = None):
             ax2.annotate(bn[:8], (rr["r_ph_cm_med"], rr["r_ph_over_Gamma_r0_med"]),
                          xytext=(ox, oy), textcoords="offset points", fontsize=7.6)
         ax2.axhline(1.0, color="#dc2626", ls="--", lw=1.4, label=r"Coasting threshold $r_{\rm ph} = r_s = \Gamma r_0$")
-        ax2.set_xscale("log"); ax2.set_yscale("log")
-        ax2.set_xlim(3.5e10, 2.2e13)
+        ax2.set(xscale="log", yscale="log", xlim=(3.5e10, 2.2e13))
         ax2.set_xlabel(r"Photospheric Radius $r_{\rm ph}$ (cm, real SAMPLES)")
         ax2.set_ylabel(r"$r_{\rm ph} / (\Gamma_{\rm ph} r_0)$ (>1: Coasting Regime Holds)")
         ax2.set_title("(b) Pe'er+2007 Coasting Branch Self-Consistency")
@@ -490,11 +460,9 @@ def main(out_dir: Path | str | None = None, root: Path | str | None = None):
         ox, oy = offsets_7a.get(bn, (4, 3))
         ax1.annotate(bn[:8], (rr["pred_tau0_tot"], rr["obs_tot"]), xytext=(ox, oy), textcoords="offset points", fontsize=7.6)
     ax1.plot([0.04, 400], [0.04, 400], "k--", lw=1.3, label="1:1 Unattenuated Band")
-    ax1.set_xscale("log"); ax1.set_yscale("log")
-    ax1.set_xlim(0.04, 400); ax1.set_ylim(0.04, 400)
+    ax1.set(xscale="log", yscale="log", xlim=(0.04, 400), ylim=(0.04, 400))
     ax1.set_xlabel(r"Predicted Unattenuated Band Counts $\lambda_{\rm Band}(\tau=0)$ via Actual RSP $\times$ Exp.")
-    ax1.set_ylabel("Observed LAT PHA Counts (>100 MeV)")
-    ax1.set_title("(a) Observed vs RSP Forward-Folded Band Prediction")
+    ax1.set(ylabel="Observed LAT PHA Counts (>100 MeV)", title="(a) Observed vs RSP Forward-Folded Band Prediction")
     ax1.legend(loc="upper left", fontsize=8.2, frameon=True)
     ax1.grid(True, ls=":", alpha=0.35)
 
@@ -505,8 +473,7 @@ def main(out_dir: Path | str | None = None, root: Path | str | None = None):
             ax2.plot(pr["eta_grid"], ll_rel, color=col, lw=2.0,
                      label=rf"{bn}: $\Delta\ln\mathcal{{L}}={pr['Delta_lnL_range']:.2f}$, $\ln B_{{10}}={pr['ln_BF_H1_vs_H0']:+.2f}$")
     ax2.axhline(-2.0, color="#475569", ls=":", lw=1.2, label=r"$2\sigma$ threshold ($\Delta\ln\mathcal{L}=-2$)")
-    ax2.set_xlim(0.0, 2.5); ax2.set_ylim(-6.0, 0.5)
-    ax2.set_xlabel(r"Log Radius Ratio $\eta_R = \log_{10}(R_{\rm GeV}/R_{\rm MeV})$")
+    ax2.set(xlim=(0.0, 2.5), ylim=(-6.0, 0.5), xlabel=r"Log Radius Ratio $\eta_R = \log_{10}(R_{\rm GeV}/R_{\rm MeV})$")
     ax2.set_ylabel(r"Relative Forward-Folded Poisson $\Delta\ln\mathcal{L}(\eta_R)$")
     ax2.set_title(r"(b) Pure LAT RSP+SAMPLES Opacity Likelihood (No Lag Assumed)")
     ax2.legend(loc="lower right", fontsize=7.6, frameon=True)
@@ -521,13 +488,12 @@ def main(out_dir: Path | str | None = None, root: Path | str | None = None):
     x = np.arange(len(labels))
     preds = df24["pred_unbroken_LAT_cnts_med"].values
     preds_84 = df24["pred_unbroken_LAT_cnts_84"].values
-    p16 = preds - df24["pred_unbroken_LAT_cnts_16"].values
-    p84 = preds_84 - preds
+    p16, p84 = preds - df24["pred_unbroken_LAT_cnts_16"].values, preds_84 - preds
     obs_v = df24["obs_LAT_cnts"].values
     ax.bar(x - 0.16, preds, width=0.32, color="#2563eb", alpha=0.82, yerr=[p16, p84], capsize=4, label="Predicted unbroken Band+BB/Band via LAT RSP")
     ax.bar(x + 0.16, obs_v, width=0.32, color="#ea580c", alpha=0.88, label="Observed LAT PHA counts")
     ax.axhline(3.0, color="#dc2626", ls="--", lw=1.3, label="0-count 95% Poisson upper limit (3.0 counts)")
-    ax.set_yscale("log"); ax.set_ylim(0.1, 3500.0)
+    ax.set(yscale="log", ylim=(0.1, 3500.0))
     ax.set_xticks(x); ax.set_xticklabels(labels, fontsize=8.8)
     for i, (pv, hi, ov) in enumerate(zip(preds, preds_84, obs_v)):
         ax.text(i - 0.16, max(pv, hi) * 1.32, f"{pv:.1f}", ha="center", va="bottom", fontsize=8.2, color="#1e3a8a", fontweight="bold")

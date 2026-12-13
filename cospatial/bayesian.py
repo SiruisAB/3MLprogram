@@ -33,6 +33,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from . import theory as theory01
+from .theory import C, M_P, SIGMA_T, SIGMA_SB, KEV_TO_K
 
 CALC_DIR = Path.cwd() / "cospatial_outputs" / "tables"
 FIG_DIR = Path.cwd() / "cospatial_outputs" / "figures"
@@ -51,11 +52,6 @@ def set_output_dirs(out_dir: Path | str | None = None, *, calc_dir: Path | str |
         FIG_DIR = Path(fig_dir).expanduser().resolve()
     return CALC_DIR, FIG_DIR
 
-C = theory01.C
-M_P = theory01.M_P
-SIGMA_T = theory01.SIGMA_T
-SIGMA_SB = theory01.SIGMA_SB
-KEV_TO_K = theory01.KEV_TO_K
 
 
 @dataclass
@@ -193,8 +189,7 @@ def infer_posterior_eta_r(obs: BurstObservables, model: str = "G1", eta_grid: np
 
     # Marginalize over shared Gamma_s via logsumexp
     log_marg_like = special.logsumexp(log_like_sample, axis=0) - np.log(len(draws))
-    ll_max = float(np.max(log_marg_like))
-    ll_min = float(np.min(log_marg_like))
+    ll_max, ll_min = float(np.max(log_marg_like)), float(np.min(log_marg_like))
     delta_ll_range = ll_max - ll_min
 
     # Evidence Z_H1 under Uniform(eta_min, eta_max) prior
@@ -270,10 +265,9 @@ def run_self_verification_tests():
     gamma_bi = np.r_[np.full(750, 200.0), np.full(750, 800.0)]
     q_false = 0.5 * (np.sqrt(1.0 + 8.0 * (800.0 / 200.0) ** 2) - 1.0)
     lag = 2.0 * 1e14 * (q_false - 1.0) / (2.0 * C * (800.0 ** 2))
-    obs_bi = BurstObservables(
-        name="SharedGamma_Bimodal_R1", mode="case_I_cutoff", z=1.0, gamma_gg_1_med=800.0, sigma_ln_gamma_gg1=0.03,
-        gamma_ind_samples=gamma_bi, dt_lag_s=lag, sigma_lag_s=0.002, r_mev_cm=1e14, mu_accel=0.0, sigma_ln_sys=0.03,
-    )
+    obs_bi = BurstObservables(name="SharedGamma_Bimodal_R1", mode="case_I_cutoff", z=1.0, gamma_gg_1_med=800.0,
+                              sigma_ln_gamma_gg1=0.03, gamma_ind_samples=gamma_bi, dt_lag_s=lag, sigma_lag_s=0.002,
+                              r_mev_cm=1e14, mu_accel=0.0, sigma_ln_sys=0.03)
     res_bi = infer_posterior_eta_r(obs_bi, model="G1", eta_grid=np.linspace(0.0, 2.5, 600))
     assert abs(res_bi["q_med"] - 1.103) < 0.03, f"R1 shared-Gamma fix failed! Expected q~1.103, got {res_bi['q_med']:.3f}"
     print(f"[SELF-TEST] G1 identity, Case I (q=5.0 -> {res['q_med']:.3f}), and R1 Shared-Gamma regression (q={res_bi['q_med']:.3f} in [{res_bi['q_lo68']:.3f}, {res_bi['q_hi68']:.3f}]) PASS!")
@@ -292,10 +286,9 @@ def run_benchmarks_and_plot(out_dir: Path | str | None = None):
         ftot_med=3.84357e-5, ftot_rel_err=0.05, y_bounds=(2.0, 10.0), n_draws=4000, seed=42,
     )
     # Benchmark A1: imported jet_calc_v8 baseline dt_v=10 ms
-    obs_090510_10ms = BurstObservables(
-        name="GRB 090510 (mock-err demo; imported Gamma_gg1=500.5 @ 10ms)", mode="case_II_unbroken_surrogate", z=0.903,
-        gamma_gg_1_med=500.46, sigma_ln_gamma_gg1=0.10, gamma_ind_samples=gph_090510, beta_band=-2.2,
-    )
+    obs_090510_10ms = BurstObservables(name="GRB 090510 (mock-err demo; imported Gamma_gg1=500.5 @ 10ms)",
+                                       mode="case_II_unbroken_surrogate", z=0.903, gamma_gg_1_med=500.46,
+                                       sigma_ln_gamma_gg1=0.10, gamma_ind_samples=gph_090510, beta_band=-2.2)
     # Benchmark A2: corrected Lithwick-Sari dt_v^{-1/6.4} scaling to dt_v=1 ms -> 717.17 (NOT 889.96!)
     obs_090510_1ms = BurstObservables(name="GRB 090510 (conditional dt^-1/6.4 scale to 1ms => Gamma_gg1=717.2)",
                                       mode="case_II_unbroken_surrogate", z=0.903,
@@ -350,25 +343,21 @@ def run_benchmarks_and_plot(out_dir: Path | str | None = None):
 
     # Plot Fig 4
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.4, 5.0))
-    r1_g1 = post_store[(obs_case1_cutoff.name, "G1")]
-    r1_g2 = post_store[(obs_case1_cutoff.name, "G2_coll")]
+    r1_g1, r1_g2 = post_store[(obs_case1_cutoff.name, "G1")], post_store[(obs_case1_cutoff.name, "G2_coll")]
     ax1.plot(r1_g1["eta_grid"], r1_g1["post_pdf"], color="#0f172a", lw=2.2,
              label=rf"Synthetic Cutoff (G1): $q={r1_g1['q_med']:.2f}\;[{r1_g1['q_lo68']:.2f},\,{r1_g1['q_hi68']:.2f}]$")
     ax1.plot(r1_g2["eta_grid"], r1_g2["post_pdf"], color="#2563eb", lw=2.2, ls="--",
              label=rf"Synthetic Cutoff (G2_coll): $q={r1_g2['q_med']:.2f}\;[{r1_g2['q_lo68']:.2f},\,{r1_g2['q_hi68']:.2f}]$")
     ax1.fill_between(r1_g1["eta_grid"], 0, r1_g1["post_pdf"], color="#93c5fd", alpha=0.25)
     ax1.axvline(0.0, color="#16a34a", ls=":", lw=1.4, label=r"One-zone $q=1$ ($\eta_R=0$)")
-    ax1.set_xlim(0.0, 2.0)
-    ax1.set_xlabel(r"Log Radius Ratio $\eta_R = \log_{10}(R_{\rm GeV}/R_{\rm MeV})$")
+    ax1.set(xlim=(0.0, 2.0), xlabel=r"Log Radius Ratio $\eta_R = \log_{10}(R_{\rm GeV}/R_{\rm MeV})$")
     ax1.set_ylabel(r"Posterior Density $P(\eta_R \mid \mathrm{Demo})$")
     ax1.set_title(r"(a) Synthetic Case I (Cutoff): Two-Sided Constraint")
     ax1.legend(loc="upper right", fontsize=8.0, frameon=True)
     ax1.grid(True, ls=":", alpha=0.35)
 
-    s1 = post_store[(obs_090510_10ms.name, "G1")]
-    s2 = post_store[(obs_090510_1ms.name, "G1")]
-    s3 = post_store[(obs_case2_forced.name, "G1")]
-    s3_g2 = post_store[(obs_case2_forced.name, "G2_coll")]
+    s1, s2 = post_store[(obs_090510_10ms.name, "G1")], post_store[(obs_090510_1ms.name, "G1")]
+    s3, s3_g2 = post_store[(obs_case2_forced.name, "G1")], post_store[(obs_case2_forced.name, "G2_coll")]
     # Plot unnormalized relative surrogate likelihood exp(log_marg_like - max) so plateau=1.0 is direct!
     l1 = np.exp(s1["log_marg_like"] - np.max(s1["log_marg_like"]))
     l2 = np.exp(s2["log_marg_like"] - np.max(s2["log_marg_like"]))
@@ -384,9 +373,7 @@ def run_benchmarks_and_plot(out_dir: Path | str | None = None):
     ax2.plot(s3_g2["eta_grid"], l3_g2, color="#991b1b", lw=2.0, ls=":",
              label=rf"Unbroken Demo (G2_coll): $q_{{LR,\min}}={s3_g2['q_lr_2sig_min']:.1f}$")
     ax2.axhline(np.exp(-2.0), color="#64748b", ls="--", lw=1.0, label=r"$2\sigma$ likelihood-ratio level ($e^{-2}$)")
-    ax2.set_xlim(0.0, 2.0)
-    ax2.set_ylim(0.0, 1.15)
-    ax2.set_xlabel(r"Log Radius Ratio $\eta_R = \log_{10}(R_{\rm GeV}/R_{\rm MeV})$")
+    ax2.set(xlim=(0.0, 2.0), ylim=(0.0, 1.15), xlabel=r"Log Radius Ratio $\eta_R = \log_{10}(R_{\rm GeV}/R_{\rm MeV})$")
     ax2.set_ylabel(r"Relative Threshold-Proxy Likelihood $\mathcal{L}_{\rm proxy}/\mathcal{L}_{\max}$")
     ax2.set_title(r"(b) Case II Proxy Surrogate: Flat Prior Plateau vs LR Bound")
     ax2.legend(loc="lower right", fontsize=7.4, frameon=True)

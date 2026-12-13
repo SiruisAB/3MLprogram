@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+from functools import partial
+from importlib import import_module
 import sys
 from pathlib import Path
 from typing import Optional
@@ -58,119 +60,52 @@ def _build_analysis_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _build_download_parser() -> argparse.ArgumentParser:
-    from .gbm_download import add_download_arguments
+# 仅在选择子命令后加载相应模块，避免触发可选的科学依赖。
+_COMMANDS = {
+    "download-gbm": (".gbm_download", "add_download_arguments", "Download Fermi GBM burst data"),
+    "update-lat-gcn": (".lat_gcn_extract", "add_extract_arguments", "Refresh GCN archive and extract Fermi-LAT data"),
+    "download-lat": (".lat_download", "add_download_arguments", "Download Fermi-LAT Extended data through threeML"),
+    "select": (".joint_selection", "add_selection_arguments", "Select GRBs ready for GBM+LAT joint analysis"),
+    "slice-pulses": (".pulse_slicing", "add_pulse_slicing_arguments", "BTI-safe GRB pulse peak/valley slicing workflow"),
+    "cospatial": (".cospatial.runner", "add_cospatial_arguments", "MeV-GeV prompt emission co-spatiality workflows"),
+}
 
-    parser = argparse.ArgumentParser(description="Download Fermi GBM burst data")
-    add_download_arguments(parser)
+
+def _command_parser(command):
+    module, builder, description = _COMMANDS[command]
+    parser = argparse.ArgumentParser(description=description)
+    getattr(import_module(module, __package__), builder)(parser)
     return parser
 
 
-def _build_lat_gcn_parser() -> argparse.ArgumentParser:
-    from .lat_gcn_extract import add_extract_arguments
-
-    parser = argparse.ArgumentParser(description="Refresh GCN archive and extract Fermi-LAT data")
-    add_extract_arguments(parser)
-    return parser
-
-
-def _build_lat_download_parser() -> argparse.ArgumentParser:
-    from .lat_download import add_download_arguments
-
-    parser = argparse.ArgumentParser(description="Download Fermi-LAT Extended data through threeML")
-    add_download_arguments(parser)
-    return parser
-
-
-def _build_selection_parser() -> argparse.ArgumentParser:
-    from .joint_selection import add_selection_arguments
-
-    parser = argparse.ArgumentParser(description="Select GRBs ready for GBM+LAT joint analysis")
-    add_selection_arguments(parser)
-    return parser
-
-
-def _build_slice_pulses_parser() -> argparse.ArgumentParser:
-    from .pulse_slicing import add_pulse_slicing_arguments
-
-    parser = argparse.ArgumentParser(description="BTI-safe GRB pulse peak/valley slicing workflow")
-    add_pulse_slicing_arguments(parser)
-    return parser
-
-
-def _build_cospatial_parser() -> argparse.ArgumentParser:
-    from .cospatial.runner import add_cospatial_arguments
-
-    parser = argparse.ArgumentParser(description="MeV-GeV prompt emission co-spatiality workflows")
-    add_cospatial_arguments(parser)
-    return parser
+# Keep the original parser factories available to scripts importing them directly.
+_build_download_parser = partial(_command_parser, "download-gbm")
+_build_lat_gcn_parser = partial(_command_parser, "update-lat-gcn")
+_build_lat_download_parser = partial(_command_parser, "download-lat")
+_build_selection_parser = partial(_command_parser, "select")
+_build_slice_pulses_parser = partial(_command_parser, "slice-pulses")
+_build_cospatial_parser = partial(_command_parser, "cospatial")
 
 
 def parse_args(argv=None) -> argparse.Namespace:
     argv = sys.argv[1:] if argv is None else list(argv)
-    if argv and argv[0] == "download-gbm":
-        args = _build_download_parser().parse_args(argv[1:])
-        args.command = "download-gbm"
-        return args
-    if argv and argv[0] == "update-lat-gcn":
-        args = _build_lat_gcn_parser().parse_args(argv[1:])
-        args.command = "update-lat-gcn"
-        return args
-    if argv and argv[0] == "download-lat":
-        args = _build_lat_download_parser().parse_args(argv[1:])
-        args.command = "download-lat"
-        return args
-    if argv and argv[0] == "select":
-        args = _build_selection_parser().parse_args(argv[1:])
-        args.command = "select"
-        return args
-    if argv and argv[0] == "slice-pulses":
-        args = _build_slice_pulses_parser().parse_args(argv[1:])
-        args.command = "slice-pulses"
-        return args
-    if argv and argv[0] == "cospatial":
-        args = _build_cospatial_parser().parse_args(argv[1:])
-        args.command = "cospatial"
-        return args
-
-    args = _build_analysis_parser().parse_args(argv)
-    args.command = "analyze"
+    command = argv.pop(0) if argv and argv[0] in _COMMANDS else "analyze"
+    parser = _build_analysis_parser() if command == "analyze" else _command_parser(command)
+    args = parser.parse_args(argv)
+    args.command = command
     return args
 
 
 def cli_main(argv=None):
     args = parse_args(argv)
-    if args.command == "download-gbm":
-        from .gbm_download import cli_main_from_args
-
-        return cli_main_from_args(args)
-    if args.command == "update-lat-gcn":
-        from .lat_gcn_extract import cli_main_from_args
-
-        return cli_main_from_args(args)
-    if args.command == "download-lat":
-        from .lat_download import cli_main_from_args
-
-        return cli_main_from_args(args)
-    if args.command == "select":
-        from .joint_selection import cli_main_from_args
-
-        return cli_main_from_args(args)
-    if args.command == "slice-pulses":
-        from .pulse_slicing import cli_main_from_args
-
-        return cli_main_from_args(args)
-    if args.command == "cospatial":
-        from .cospatial.runner import cli_main_from_args
-
-        return cli_main_from_args(args)
+    if args.command in _COMMANDS:
+        return import_module(_COMMANDS[args.command][0], __package__).cli_main_from_args(args)
 
     if getattr(args, "check_env", False):
-        import importlib
         mods = ("numpy", "scipy", "astropy", "pandas", "matplotlib", "yaml", "threeML", "astromodels", "dynesty")
         for m in mods:
             try:
-                importlib.import_module(m)
+                import_module(m)
                 print(f"[OK] {m}")
             except Exception as exc:
                 print(f"[MISSING] {m}: {exc}")

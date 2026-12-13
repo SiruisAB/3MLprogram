@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 from typing import Any, Dict, List, Optional, Sequence
 
+from .intervals import merge_intervals as _merge_interval_pairs, parse_intervals
 from .logging_utils import log
 from .session import session
 
@@ -25,8 +26,7 @@ def _normalize_time_segments(raw_segments: Any) -> List[Dict[str, Any]]:
         if "start" not in seg or "stop" not in seg:
             continue
         try:
-            start = float(seg["start"])
-            stop = float(seg["stop"])
+            start, stop = float(seg["start"]), float(seg["stop"])
         except Exception:
             continue
         normalized.append({"name": str(seg.get("name", f"seg{idx + 1}")), "start": start, "stop": stop})
@@ -40,8 +40,7 @@ def _normalize_time_slices(raw_slices: Any) -> List[Dict[str, Any]]:
     normalized: List[Dict[str, Any]] = []
     for idx in range(0, len(raw_slices), 2):
         try:
-            start = float(raw_slices[idx])
-            stop = float(raw_slices[idx + 1])
+            start, stop = float(raw_slices[idx]), float(raw_slices[idx + 1])
         except Exception:
             return []
         normalized.append({"name": f"seg{idx // 2 + 1}", "start": start, "stop": stop})
@@ -92,8 +91,7 @@ def parse_time_segments_text(text: str) -> List[Dict[str, Any]]:
         else:
             raise ValueError(f"第 {line_no} 行格式无效，请使用 'name start stop' 或 'start stop'")
         try:
-            start = float(start_text)
-            stop = float(stop_text)
+            start, stop = float(start_text), float(stop_text)
         except Exception as exc:  # noqa: BLE001
             raise ValueError(f"第 {line_no} 行 start/stop 必须是数字") from exc
         if stop <= start:
@@ -124,8 +122,7 @@ def upsert_special_burst_config(yaml_path: str | Path, *, name: str, bnname: str
 
     import yaml
 
-    clean_name = str(name).strip()
-    clean_bnname = str(bnname).strip()
+    clean_name, clean_bnname = str(name).strip(), str(bnname).strip()
     if not clean_name:
         raise ValueError("name 不能为空")
     if not clean_bnname:
@@ -217,20 +214,6 @@ def load_special_burst_config(yaml_path: Optional[str], bnname: str, grb_name: O
     return _normalize_special_burst_config(_load_special_burst_config(yaml_path, bnname, grb_name))
 
 
-def _merge_interval_pairs(intervals: Sequence[tuple[float, float]]) -> List[tuple[float, float]]:
-    cleaned = sorted((float(a), float(b)) for a, b in intervals if float(b) > float(a))
-    if not cleaned:
-        return []
-    merged: List[tuple[float, float]] = [cleaned[0]]
-    for a, b in cleaned[1:]:
-        pa, pb = merged[-1]
-        if a <= pb + 1e-9:
-            merged[-1] = (pa, max(pb, b))
-        else:
-            merged.append((a, b))
-    return merged
-
-
 def parse_bti_intervals(raw: Any) -> List[tuple[float, float]]:
     """Parse BTI/exclude intervals from string, list of 'a-b', [a, b], or {start, stop}."""
 
@@ -239,36 +222,18 @@ def parse_bti_intervals(raw: Any) -> List[tuple[float, float]]:
     items = [raw] if isinstance(raw, (str, dict)) else list(raw)
     parsed: List[tuple[float, float]] = []
     for item in items:
+        if isinstance(item, str):
+            parsed.extend(parse_intervals(item))
+            continue
         if isinstance(item, dict):
-            try:
-                t0 = float(item.get("start", item.get("tstart")))
-                t1 = float(item.get("stop", item.get("tstop")))
-                if t1 > t0:
-                    parsed.append((t0, t1))
-            except Exception:
-                continue
-        elif isinstance(item, (list, tuple)) and len(item) == 2:
+            item = (item.get("start", item.get("tstart")), item.get("stop", item.get("tstop")))
+        if isinstance(item, (list, tuple)) and len(item) == 2:
             try:
                 t0, t1 = float(item[0]), float(item[1])
-                if t1 > t0:
-                    parsed.append((t0, t1))
             except Exception:
                 continue
-        elif isinstance(item, str):
-            for part in item.split(","):
-                part = part.strip()
-                if not part:
-                    continue
-                if "--" in part:
-                    a, b = part.split("--", 1)
-                    t0, t1 = float(a), -float(b)
-                else:
-                    idx = part.find("-", 1)
-                    if idx <= 0:
-                        continue
-                    t0, t1 = float(part[:idx]), float(part[idx + 1 :])
-                if t1 > t0:
-                    parsed.append((t0, t1))
+            if t1 > t0:
+                parsed.append((t0, t1))
     return _merge_interval_pairs(parsed)
 
 
@@ -328,8 +293,7 @@ def apply_bti_exclusions_to_segments(segments: Sequence[dict], exclude_intervals
     clean_segments: List[Dict[str, Any]] = []
     notes: List[str] = []
     for seg in segments:
-        t0 = float(seg["tstart"])
-        t1 = float(seg["tstop"])
+        t0, t1 = float(seg["tstart"]), float(seg["tstop"])
         tag = str(seg.get("tag") or "seg")
         overlapping = [(max(t0, b0), min(t1, b1)) for b0, b1 in merged_bti if min(t1, b1) > max(t0, b0)]
         if not overlapping:

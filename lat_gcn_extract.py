@@ -130,8 +130,7 @@ def _parse_record(filename: str, data: dict) -> dict | None:
 
     photon_match = RE_PHOTON.search(body)
     if photon_match:
-        photon_energy = f"{photon_match.group(1)} {photon_match.group(2).upper()}"
-        photon_time = photon_match.group(3)
+        photon_energy, photon_time = f"{photon_match.group(1)} {photon_match.group(2).upper()}", photon_match.group(3)
     else:
         photon_energy = "N/A"
         alt_match = RE_PHOTON_ALT.search(body)

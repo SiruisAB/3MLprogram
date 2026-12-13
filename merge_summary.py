@@ -38,8 +38,7 @@ def merge(batch_csv: Path, recon_csv: Path, out_csv: Path) -> dict:
     batch_keys = set(map(tuple, batch[KEY].astype(str).values))
     recon_keys = set(map(tuple, recon[KEY].astype(str).values))
 
-    only_batch = batch_keys - recon_keys
-    only_recon = recon_keys - batch_keys
+    only_batch, only_recon = batch_keys - recon_keys, recon_keys - batch_keys
     both = batch_keys & recon_keys
 
     recon_only = recon[~recon[KEY].astype(str).apply(tuple, axis=1).isin(batch_keys)]

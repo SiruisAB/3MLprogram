@@ -163,8 +163,7 @@ def radial_separation_cm(dt_obs_s: float, gamma_mev: float, z: float, r_mev_cm: 
 
 def peer07_photosphere(z: float, dl_cm: float, kt_obs_kev: float, f_bb: float, f_tot: float, y_rad: float = 2.0) -> dict:
     """Pe'er et al. (2007, ApJL 664, L1) Eqs. (1)-(6): coasting photospheric regime (assumes r_ph > r_s)."""
-    xi_r = 1.06
-    xi_t = 1.48
+    xi_r, xi_t = 1.06, 1.48
     t_obs_k = kt_obs_kev * KEV_TO_K
     r_eff = np.sqrt(f_bb / (SIGMA_SB * t_obs_k**4))
     gamma_ph = (xi_r * (1.0 + z)**2 * dl_cm * (y_rad * SIGMA_T * f_tot) / (2.0 * M_P * C**3 * r_eff)) ** 0.25
@@ -275,8 +274,7 @@ def export_table3_grb090510() -> pd.DataFrame:
     # Verified GRB 090510 (bn090510016) summary observables from session tables + imported jet_calc_v8 baseline
     z = 0.903
     dl = 1.8483706950691354e28
-    fbb = 1.7170512138979415e-5
-    f_frac = 0.44673320620857826
+    fbb, f_frac = 1.7170512138979415e-5, 0.44673320620857826
     ftot = fbb / f_frac  # 3.84357e-5 erg/cm^2/s
     kt = 773.4863983166828
     # Imported external baseline from worksec jet_calc_v8.csv at dt_v=0.01 s (provenance tagged explicitly)
@@ -347,9 +345,7 @@ def make_fig1():
         arrowprops=dict(arrowstyle="->", color="#1d4ed8", lw=1.1),
         fontsize=8.5, bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="#93c5fd", alpha=0.95),
     )
-    ax1.set_xlim(4, 3000)
-    ax1.set_ylim(1e11, 1e17)
-    ax1.set_xlabel(r"Observed MeV–GeV Time Delay $\Delta t_{\rm obs}$ (ms)")
+    ax1.set(xlim=(4, 3000), ylim=(1e11, 1e17), xlabel=r"Observed MeV–GeV Time Delay $\Delta t_{\rm obs}$ (ms)")
     ax1.set_ylabel(r"Allowed Radial Separation $\Delta R = R_{\rm GeV} - R_{\rm MeV}$ (cm)")
     ax1.set_title(r"(a) Kinematic Degeneracy: Why $\Delta t_{\rm obs} \approx 0$ $\neq$ Co-spatial")
     ax1.legend(loc="lower right", fontsize=8.3, frameon=True)
@@ -363,9 +359,7 @@ def make_fig1():
         ax2.loglog(q_grid, gam_g2, color=col, ls=ls, lw=1.9, label=rf"Model G2_coll: collimated beam ($\beta={beta}$)")
     ax2.axhline(0.2, color="#64748b", ls=":", lw=1.1)
     ax2.text(11.0, 0.215, r"$\Gamma_{\gamma\gamma}(q)/\Gamma_{\gamma\gamma}(1) = 0.2$ (Zou+2011 ~5x)", fontsize=8.0, color="#475569")
-    ax2.set_xlim(1.0, 60.0)
-    ax2.set_ylim(0.015, 1.15)
-    ax2.set_xlabel(r"Emission Radius Ratio $q \equiv R_{\rm GeV} / R_{\rm MeV}$")
+    ax2.set(xlim=(1.0, 60.0), ylim=(0.015, 1.15), xlabel=r"Emission Radius Ratio $q \equiv R_{\rm GeV} / R_{\rm MeV}$")
     ax2.set_ylabel(r"Normalized Compactness Bound $\Gamma_{\gamma\gamma}(q) / \Gamma_{\gamma\gamma}(1)$")
     ax2.set_title(r"(b) Idealized Opacity Prescriptions: G1 vs G2_collimated")
     ax2.legend(loc="lower left", fontsize=8.0, frameon=True)
@@ -415,10 +409,7 @@ def make_fig2():
     ax1.plot([gmin_090510_10ms, gmin_090510_10ms], [p2["Gamma_ph"], p5["Gamma_ph"]], color="#1d4ed8", lw=3.0, marker="o", ms=5, zorder=6,
              label=rf"GRB 090510 (imported $\Gamma_{{\min}}=500.5$, $\Gamma_{{\rm ph}}={p2['Gamma_ph']:.0f}\text{{–}}{p5['Gamma_ph']:.0f}$)")
 
-    ax1.set_xscale("log")
-    ax1.set_yscale("log")
-    ax1.set_xlim(100, 2200)
-    ax1.set_ylim(70, 3000)
+    ax1.set(xscale="log", yscale="log", xlim=(100, 2200), ylim=(70, 3000))
     ax1.set_xlabel(r"One-Zone $\gamma\gamma$ Compactness Limit $\Gamma_{\gamma\gamma}(1)$")
     ax1.set_ylabel(r"Independent Outflow Lorentz Factor $\Gamma_{\rm ind}$ (e.g. $\Gamma_{\rm ph}$)")
     ax1.set_title(r"(a) Compactness Compatibility Plane ($\Gamma_{\gamma\gamma}(1), \Gamma_{\rm ph}$)")
@@ -435,14 +426,11 @@ def make_fig2():
 
     ax2.axvspan(1e10, 1e13, color="#ffedd5", alpha=0.35, zorder=0, label="Photosphere regime")
     ax2.axvspan(1e13, 1e15, color="#e0f2fe", alpha=0.35, zorder=0, label="Optically thin dissipation")
-    ax2.set_xscale("log")
-    ax2.set_xlim(1e5, 3e15)
-    ax2.set_ylim(-0.6, 3.6)
+    ax2.set(xscale="log", xlim=(1e5, 3e15), ylim=(-0.6, 3.6))
     ax2.set_yticks(y_pos)
     ax2.set_yticklabels(labels)
     ax2.invert_yaxis()
-    ax2.set_xlabel("Model-Estimated Radial Scale $R$ (cm)")
-    ax2.set_title("(b) Model Radial Scales (Photosphere vs Angular Scale)")
+    ax2.set(xlabel="Model-Estimated Radial Scale $R$ (cm)", title="(b) Model Radial Scales (Photosphere vs Angular Scale)")
     ax2.legend(loc="lower left", fontsize=7.4, frameon=True, ncol=2)
     ax2.grid(True, axis="x", which="major", ls=":", alpha=0.35)
 

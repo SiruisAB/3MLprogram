@@ -188,8 +188,7 @@ def _lookup_lat_target_info(bnname: str) -> Optional[dict]:
         return None
     r = rows.iloc[0]
     met = pd.to_numeric(r.get("trigger_met"), errors="coerce")
-    ra = pd.to_numeric(r.get("ra"), errors="coerce")
-    dec = pd.to_numeric(r.get("dec"), errors="coerce")
+    ra, dec = pd.to_numeric(r.get("ra"), errors="coerce"), pd.to_numeric(r.get("dec"), errors="coerce")
     if pd.isna(met) or pd.isna(ra) or pd.isna(dec):
         return None
     return {"grb_name": str(r["grb_name"]).strip(), "trigger_met": float(met), "ra": float(ra), "dec": float(dec)}

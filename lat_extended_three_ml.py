@@ -136,8 +136,7 @@ def _build_analysis_segments(t0_core: float, t1_core: float, t95: float, analysi
 
 def _analyze_gbm_aligned_time_window(event_times_rel_s: np.ndarray, energies_mev: np.ndarray, t0_s: float,
                                      t1_s: float) -> Dict[str, Any]:
-    tt = np.asarray(event_times_rel_s, dtype=float)
-    ee = np.asarray(energies_mev, dtype=float)
+    tt, ee = np.asarray(event_times_rel_s, dtype=float), np.asarray(energies_mev, dtype=float)
     mask = (tt >= float(t0_s)) & (tt <= float(t1_s))
     n_tot = int(tt.size)
     n_in = int(mask.sum())
@@ -168,30 +167,21 @@ def _make_lat_event_figure(*, event_times: np.ndarray, energies: np.ndarray, t0_
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    et = np.asarray(event_times, dtype=float)
-    ee = np.asarray(energies, dtype=float)
+    et, ee = np.asarray(event_times, dtype=float), np.asarray(energies, dtype=float)
     if et.size:
-        tstart_ev = float(np.min(et)) - 15.0
-        tstop_ev = float(np.max(et)) + 15.0
+        tstart_ev, tstop_ev = float(np.min(et)) - 15.0, float(np.max(et)) + 15.0
     else:
-        tstart_ev = t0_lat
-        tstop_ev = t1_lat
+        tstart_ev, tstop_ev = t0_lat, t1_lat
 
     if zoom:
         pad = max(0.05 * max(t1_lat - t0_lat, 1e-6), 1.0)
-        x0 = t0_lat - pad
-        x1 = t1_lat + pad
+        x0, x1 = t0_lat - pad, t1_lat + pad
         mask = (et >= x0) & (et <= x1)
-        plot_times = et[mask]
-        plot_energies = ee[mask]
-        bins = np.arange(x0, x1 + 2.0, 2.0)
+        plot_times, plot_energies = et[mask], ee[mask]
     else:
         x0, x1 = tstart_ev, tstop_ev
-        plot_times = et
-        plot_energies = ee
-        bins = np.arange(tstart_ev, tstop_ev + 2.0, 2.0)
-
-    import matplotlib.pyplot as plt
+        plot_times, plot_energies = et, ee
+    bins = np.arange(x0, x1 + 2.0, 2.0)
 
     fig, axs = plt.subplots(2, 1, sharex=True, figsize=(10, 8))
     for ax in axs:
@@ -207,9 +197,7 @@ def _make_lat_event_figure(*, event_times: np.ndarray, energies: np.ndarray, t0_
         axs[1].scatter(plot_times, plot_energies, c=plot_energies, norm="log", s=18, alpha=0.55)
 
     axs[0].set_ylabel("Events")
-    axs[1].set_yscale("log")
-    axs[1].set_ylabel("Energy [MeV]")
-    axs[1].set_xlabel("Time - T0 [s]")
+    axs[1].set(yscale="log", ylabel="Energy [MeV]", xlabel="Time - T0 [s]")
     axs[1].grid(True)
 
     if zoom:
@@ -296,8 +284,7 @@ def _scan_best_roi_zmax(lat_ds: LAT_dataset, irfs_sel: str, thetamax: float) -> 
     best_combo: Optional[tuple[int, int]] = None
     best_n = -1
 
-    ra = float(getattr(lat_ds, "ra", float("nan")))
-    dec = float(getattr(lat_ds, "dec", float("nan")))
+    ra, dec = float(getattr(lat_ds, "ra", float("nan"))), float(getattr(lat_ds, "dec", float("nan")))
 
     for zmax in range(100, 106):
         for roi in range(1, 13):
@@ -378,8 +365,7 @@ def _save_spectra_plots(fit_results: Dict[str, Any], segments: list[dict[str, An
     plt.close(fig)
 
     try:
-        seg_t0 = min(float(s["tstart"]) for s in segments)
-        seg_t1 = max(float(s["tstop"]) for s in segments)
+        seg_t0, seg_t1 = min(float(s["tstart"]) for s in segments), max(float(s["tstop"]) for s in segments)
         xv: list[float] = []
         dxv: list[float] = []
         yv = {"F": [], "F_n": [], "F_p": [], "index": [], "index_n": [], "index_p": []}
@@ -457,8 +443,7 @@ def _extract_highest_photon_info(event_file: pyfits.HDUList, trigger_time: float
     if len(events) == 0:
         return {}
 
-    times = np.asarray(events["TIME"], dtype=float)
-    energies = np.asarray(events["ENERGY"], dtype=float)
+    times, energies = np.asarray(events["TIME"], dtype=float), np.asarray(events["ENERGY"], dtype=float)
     rel_times = times - float(trigger_time)
 
     out: Dict[str, Any] = {"global_highest_energy": float(np.max(energies)),
@@ -470,8 +455,7 @@ def _extract_highest_photon_info(event_file: pyfits.HDUList, trigger_time: float
         out["total_high_prob_photons"] = int(np.sum(hi_mask))
         if np.any(hi_mask):
             idx = int(np.argmax(energies[hi_mask]))
-            hi_events = events[hi_mask]
-            hi_prob = prob[hi_mask]
+            hi_events, hi_prob = events[hi_mask], prob[hi_mask]
             out["global_highest_prob"] = float(hi_prob[idx])
             out["global_highest_energy"] = float(hi_events["ENERGY"][idx])
             out["global_highest_relative_time"] = float(float(hi_events["TIME"][idx]) - float(trigger_time))
@@ -494,10 +478,8 @@ def _run_lat_extended_three_ml_impl(*, bn_dir: str, bn_name: str, grb_name: str,
     with _working_directory(lat_dir):
         gtburst_data_repository = lat_dir
 
-        t0_core = float(selection["tstart"])
-        t1_core = float(selection["tstop"])
-        t0_lat = t0_core - _LAT_PIPELINE_TIME_PAD_S
-        t1_lat = t1_core + _LAT_PIPELINE_TIME_PAD_S
+        t0_core, t1_core = float(selection["tstart"]), float(selection["tstop"])
+        t0_lat, t1_lat = t0_core - _LAT_PIPELINE_TIME_PAD_S, t1_core + _LAT_PIPELINE_TIME_PAD_S
         log(
             "LAT 时间轴：GCN [T0,T1] "
             f"[{t0_core:g}, {t1_core:g}] s → 扩展 ±{_LAT_PIPELINE_TIME_PAD_S:g} s 为 "
@@ -565,11 +547,9 @@ def _run_lat_extended_three_ml_impl(*, bn_dir: str, bn_name: str, grb_name: str,
         result_data["analysis_segments"] = analysis_segments
         log("LAT 瞬态分析时段: " + ", ".join(f"[{s['tstart']:g},{s['tstop']:g}] ({s['tag']})" for s in analysis_segments))
 
-        _make_lat_event_figure(event_times=event_times, energies=energies, t0_lat=t0_lat, t1_lat=t1_lat,
-                               t0_analysis=t0_analysis, t1_analysis=t1_analysis, t95=t95, output_path="events.png", zoom=False)
-        _make_lat_event_figure(event_times=event_times, energies=energies, t0_lat=t0_lat, t1_lat=t1_lat,
-                               t0_analysis=t0_analysis, t1_analysis=t1_analysis, t95=t95,
-                               output_path="events_analyze_single_window.png", zoom=True)
+        for zoom, path in ((False, "events.png"), (True, "events_analyze_single_window.png")):
+            _make_lat_event_figure(event_times=event_times, energies=energies, t0_lat=t0_lat, t1_lat=t1_lat,
+                                   t0_analysis=t0_analysis, t1_analysis=t1_analysis, t95=t95, output_path=path, zoom=zoom)
 
         plugins = _build_lat_plugins(lat_name=bn_name, segments=analysis_segments, roi=roi, zmax=zmax, irfs_sel=irfs_sel,
                                      gtburst_data_repository=gtburst_data_repository, grb_name=lat_ds.grb_name)
@@ -594,16 +574,9 @@ def _run_lat_extended_three_ml_impl(*, bn_dir: str, bn_name: str, grb_name: str,
                                "photonIndexError": max(idx_var.median - idx_lo, idx_hi - idx_var.median)})
 
         # 额外信息尽量保留，但不强制依赖这些字段
-        result_data.setdefault("flux", "")
-        result_data.setdefault("fluxError", "")
-        result_data.setdefault("photonIndex", "")
-        result_data.setdefault("photonIndexError", "")
-        result_data.setdefault("photonFlux", "")
-        result_data.setdefault("photonFluxError", "")
-        result_data.setdefault("global_highest_energy", "")
-        result_data.setdefault("global_highest_prob", "")
-        result_data.setdefault("global_highest_relative_time", "")
-        result_data.setdefault("total_high_prob_photons", "")
+        for key in ("flux", "fluxError", "photonIndex", "photonIndexError", "photonFlux", "photonFluxError",
+                    "global_highest_energy", "global_highest_prob", "global_highest_relative_time", "total_high_prob_photons"):
+            result_data.setdefault(key, "")
 
         Path(f"{grb_name}_fit_results.txt").write_text(_result_summary_text(result_data), encoding="utf-8")
 
@@ -647,11 +620,10 @@ def _run_lat_extended_three_ml_worker(queue: mp.Queue, bn_dir: str, bn_name: str
                                       return_lat_plugin: bool) -> None:
     try:
         _ = fixed_num_time_bins
-        result = _run_lat_extended_three_ml_impl(
-            bn_dir=bn_dir, bn_name=bn_name, grb_name=grb_name, selection=selection, result_parent=result_parent,
-            extended_data_dir=extended_data_dir, analysis_bin_start=analysis_bin_start, analysis_bin_end=analysis_bin_end,
-            return_lat_plugin=return_lat_plugin,
-        )
+        result = _run_lat_extended_three_ml_impl(bn_dir=bn_dir, bn_name=bn_name, grb_name=grb_name, selection=selection,
+                                                 result_parent=result_parent, extended_data_dir=extended_data_dir,
+                                                 analysis_bin_start=analysis_bin_start, analysis_bin_end=analysis_bin_end,
+                                                 return_lat_plugin=return_lat_plugin)
         queue.put(("ok", result))
     except Exception as exc:  # noqa: BLE001
         queue.put(("error", {"error": f"{exc}\n{traceback.format_exc()}"}))

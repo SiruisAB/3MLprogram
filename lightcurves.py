@@ -40,23 +40,11 @@ SPECIAL_BURSTS_YAML = Path(__file__).with_name("special_bursts.yaml")
 TITLE_BOX = dict(boxstyle="round,pad=0.35", facecolor="white", edgecolor="0.55", linewidth=0.75, alpha=0.95)
 PANEL_TITLE_Y = 0.88
 
-PAPER_DETECTOR_STYLES = {
-    "nai_n3": {"marker": "P", "color": "#4e79a7"},
-    "nai_n7": {"marker": "X", "color": "#f28e2b"},
-    "bgo_b0": {"marker": "s", "color": "#59a14f"},
-    "lat": {"marker": "v", "color": "#b07aa1"},
-}
+PAPER_DETECTOR_STYLES = {"nai_n3": {"marker": "P", "color": "#4e79a7"}, "nai_n7": {"marker": "X", "color": "#f28e2b"},
+                         "bgo_b0": {"marker": "s", "color": "#59a14f"}, "lat": {"marker": "v", "color": "#b07aa1"}}
 
-PAPER_LEGEND_STYLE = dict(
-    frameon=True,
-    framealpha=0.92,
-    edgecolor="#d0d0d0",
-    facecolor="white",
-    handlelength=1.3,
-    handletextpad=0.5,
-    borderpad=0.5,
-    labelspacing=0.4,
-)
+PAPER_LEGEND_STYLE = dict(frameon=True, framealpha=0.92, edgecolor="#d0d0d0", facecolor="white", handlelength=1.3,
+                          handletextpad=0.5, borderpad=0.5, labelspacing=0.4)
 
 
 def _parse_source_interval_pair(interval: str) -> Optional[Tuple[float, float]]:
@@ -69,15 +57,12 @@ def _parse_source_interval_pair(interval: str) -> Optional[Tuple[float, float]]:
         t0, t1 = float(a), float(b)
     except ValueError:
         return None
-    if t1 <= t0:
-        return None
-    return t0, t1
+    return None if t1 <= t0 else (t0, t1)
 
 
-def resolve_spectral_time_bins_for_lightcurve(
-    bnname: str, active_interval: str, spectral_time_bins: Optional[Sequence[Union[np.ndarray, Sequence[float]]]] = None,
-    fixed_num_time_bins: Optional[int] = None,
-) -> Optional[List[np.ndarray]]:
+def resolve_spectral_time_bins_for_lightcurve(bnname: str, active_interval: str,
+                                              spectral_time_bins: Optional[Sequence[Union[np.ndarray, Sequence[float]]]] = None,
+                                              fixed_num_time_bins: Optional[int] = None) -> Optional[List[np.ndarray]]:
     """
     确定用于光变图分段标注的 bin 边序列。
 
@@ -104,9 +89,7 @@ def resolve_spectral_time_bins_for_lightcurve(
 
     t0, t1 = parsed
     tb_list, _, _ = _build_time_bins_list(bnname, t0, t1, fixed_num_time_bins=fixed_num_time_bins)
-    if len(flatten_spectral_time_segments(tb_list)) < 2:
-        return None
-    return tb_list
+    return None if len(flatten_spectral_time_segments(tb_list)) < 2 else tb_list
 
 
 def parse_background_interval_tuple(background_interval: str) -> Tuple[str, ...]:
@@ -170,8 +153,7 @@ def read_special_burst_time_segments(bnname: str, yaml_path: Optional[Union[str,
         normalized: List[dict] = []
         for idx, seg in enumerate(segs):
             try:
-                t0 = float(seg.get("start"))
-                t1 = float(seg.get("stop"))
+                t0, t1 = float(seg.get("start")), float(seg.get("stop"))
             except Exception:
                 continue
             if not np.isfinite(t0) or not np.isfinite(t1) or t1 <= t0:
@@ -218,11 +200,8 @@ def resolve_lightcurve_display_window(active_interval: str, pad_before_s: float 
     start, stop = parsed
     before = float(pad_before_s if pad_before_s is not None else 0.0)
     after = float(pad_after_s if pad_after_s is not None else 0.0)
-    start = float(np.floor(start) - before)
-    stop = float(np.ceil(stop) + after)
-    if not np.isfinite(start) or not np.isfinite(stop) or stop <= start:
-        return None
-    return start, stop
+    start, stop = float(np.floor(start) - before), float(np.ceil(stop) + after)
+    return None if not np.isfinite(start) or not np.isfinite(stop) or stop <= start else (start, stop)
 
 
 def resolve_gbm_tte_rsp(grb_dir: Union[str, Path], det: str) -> Tuple[Path, Path]:
@@ -251,9 +230,7 @@ def discover_lat_prob_fit_files(result_bn_dir: Union[str, Path]) -> List[Path]:
     ``interval{tstart}-{tstop}/gll_ft1_tr_bn*_v00_filt_prob.fit``。
     """
     d = Path(result_bn_dir)
-    if not d.is_dir():
-        return []
-    return sorted(d.glob("interval*/gll_ft1_tr_bn*_v00_filt_prob.fit"))
+    return [] if not d.is_dir() else sorted(d.glob('interval*/gll_ft1_tr_bn*_v00_filt_prob.fit'))
 
 
 def load_lat_ft1_prob_events(prob_files: Sequence[Union[str, Path]],
@@ -293,9 +270,7 @@ def flatten_spectral_time_segments(time_bins_list: Sequence[Union[np.ndarray, Se
 
 def _spectral_bin_label(index: int) -> str:
     """第 index 个时间 bin 的标签：0→a, 1→b, …, 25→z, 更大则用序号。"""
-    if index < 26:
-        return chr(ord("a") + index)
-    return str(index + 1)
+    return chr(ord('a') + index) if index < 26 else str(index + 1)
 
 
 def _subtract_bti_intervals(intervals: np.ndarray, bti_intervals: Optional[Sequence[Tuple[float, float]]]) -> np.ndarray:
@@ -340,18 +315,10 @@ def _segment_label_y(ax, xm: float, default_y: float, right_avoid_y: float = 0.6
     return default_y
 
 
-def annotate_spectral_time_bins(
-    ax_list,
-    time_bins_list: Sequence[Union[np.ndarray, Sequence[float]]],
-    *,
-    line_color: str = "#2e7d32",
-    line_style: str = "--",
-    line_width: float = 0.9,
-    line_alpha: float = 0.78,
-    label_color: str = "#1b5e20",
-    label_y_axes: float = 0.97,
-    min_bins: int = 2,
-) -> int:
+def annotate_spectral_time_bins(ax_list, time_bins_list: Sequence[Union[np.ndarray, Sequence[float]]], *,
+                                line_color: str = "#2e7d32", line_style: str = "--", line_width: float = 0.9,
+                                line_alpha: float = 0.78, label_color: str = "#1b5e20", label_y_axes: float = 0.97,
+                                min_bins: int = 2) -> int:
     """
     在光变子图上用竖直虚线标出光谱分析各时间 bin，并在段顶居中标注 a/b/c…。
 
@@ -376,15 +343,9 @@ def annotate_spectral_time_bins(
     return len(segments)
 
 
-def shade_active_interval(
-    ax_list,
-    tsb_ref: TimeSeriesBuilder,
-    active_interval: Optional[str] = None,
-    face: str = "#c8e6c9",
-    alpha: float = 0.5,
-    line: str = "#c62828",
-    exclude_intervals: Optional[Sequence[Tuple[float, float]]] = None,
-) -> Optional[np.ndarray]:
+def shade_active_interval(ax_list, tsb_ref: TimeSeriesBuilder, active_interval: Optional[str] = None, face: str = "#c8e6c9",
+                          alpha: float = 0.5, line: str = "#c62828",
+                          exclude_intervals: Optional[Sequence[Tuple[float, float]]] = None) -> Optional[np.ndarray]:
     """优先按传入 ``active_interval`` 高亮；否则回退到 ``set_active_time_interval``。
 
     返回实际使用的区间数组，便于图下注释与界面文案保持一致。
@@ -410,25 +371,19 @@ def shade_active_interval(
 
 
 def _special_segment_label(index: int, seg: dict) -> str:
-    if index < 26:
-        return chr(ord("a") + index)
-    return str(index + 1)
+    return _spectral_bin_label(index)
 
 
 def _special_segment_bounds(seg: dict) -> Optional[Tuple[float, float]]:
     """兼容 ``tstart``/``tstop`` 与 ``start``/``stop`` 两种特殊分段格式。"""
     try:
         if "tstart" in seg or "tstop" in seg:
-            t0 = float(seg.get("tstart"))
-            t1 = float(seg.get("tstop"))
+            t0, t1 = float(seg.get("tstart")), float(seg.get("tstop"))
         else:
-            t0 = float(seg.get("start"))
-            t1 = float(seg.get("stop"))
+            t0, t1 = float(seg.get("start")), float(seg.get("stop"))
     except Exception:
         return None
-    if not np.isfinite(t0) or not np.isfinite(t1) or t1 <= t0:
-        return None
-    return t0, t1
+    return None if not np.isfinite(t0) or not np.isfinite(t1) or t1 <= t0 else (t0, t1)
 
 
 def _special_segment_labels(time_segments: Optional[Sequence[dict]]) -> List[str]:
@@ -443,14 +398,8 @@ def _special_segment_labels(time_segments: Optional[Sequence[dict]]) -> List[str
     return labels
 
 
-def shade_bti_intervals(
-    ax_list,
-    bti_intervals: Optional[Sequence[Tuple[float, float]]],
-    *,
-    face: str = "#cbd5e1",
-    edge: str = "#475569",
-    alpha: float = 0.55,
-) -> int:
+def shade_bti_intervals(ax_list, bti_intervals: Optional[Sequence[Tuple[float, float]]], *, face: str = "#cbd5e1",
+                        edge: str = "#475569", alpha: float = 0.55) -> int:
     """用灰底斜线样式标出官方 BTI 剔除时段，样式与 pulse_slicing 保持一致。"""
     if not bti_intervals:
         return 0
@@ -469,32 +418,15 @@ def shade_bti_intervals(
             if ax_idx == 0:
                 xm = 0.5 * (b0 + b1)
                 y_badge = _segment_label_y(ax, xm, 0.54, right_avoid_y=0.45)
-                ax.text(
-                    xm,
-                    y_badge,
-                    f"BTI excluded\n{b0:.2f}–{b1:.2f} s",
-                    transform=ax.get_xaxis_transform(),
-                    ha="center",
-                    va="center",
-                    fontsize=max(6.5, LIGHTCURVE_ANNOTATION_SIZE - 1.0),
-                    color="#334155",
-                    fontweight="bold",
-                    bbox=dict(boxstyle="round,pad=0.18", fc="#f8fafc", ec=edge, alpha=0.92),
-                    zorder=6,
-                    clip_on=True,
-                )
+                ax.text(xm, y_badge, f"BTI excluded\n{b0:.2f}–{b1:.2f} s", transform=ax.get_xaxis_transform(), ha="center",
+                        va="center", fontsize=max(6.5, LIGHTCURVE_ANNOTATION_SIZE - 1.0), color="#334155", fontweight="bold",
+                        bbox=dict(boxstyle="round,pad=0.18", fc="#f8fafc", ec=edge, alpha=0.92), zorder=6, clip_on=True)
         count += 1
     return count
 
 
-def shade_time_segments(
-    ax_list,
-    time_segments: Optional[Sequence[dict]],
-    *,
-    line_color: str = "#546e7a",
-    line_width: float = 0.8,
-    label_y_axes: float = 0.985,
-) -> int:
+def shade_time_segments(ax_list, time_segments: Optional[Sequence[dict]], *, line_color: str = "#546e7a",
+                        line_width: float = 0.8, label_y_axes: float = 0.985) -> int:
     """把特殊分段画成边界线，并在段顶标注分段名。
 
     按当前图示约定，只强调分段边界；不为未选中的时间段添加底色。
@@ -683,9 +615,8 @@ def plot_gbm_lat_lightcurve_figure(
 
     # 允许 web/CLI 调用方传入 None，使用与界面默认值一致的兜底范围。
     if gbm_start is None or gbm_stop is None:
-        display_window = resolve_lightcurve_display_window(
-            active_interval, display_window_pad_before_s, display_window_pad_after_s,
-        )
+        display_window = resolve_lightcurve_display_window(active_interval, display_window_pad_before_s,
+                                                           display_window_pad_after_s)
         if display_window is not None:
             display_start, display_stop = display_window
             gbm_start = display_start if gbm_start is None else gbm_start
@@ -707,15 +638,13 @@ def plot_gbm_lat_lightcurve_figure(
                     gbm_stop = 20.0
     if lat_bin_s is None:
         lat_bin_s = 0.2
-    gbm_start = float(gbm_start)
-    gbm_stop = float(gbm_stop)
+    gbm_start, gbm_stop = float(gbm_start), float(gbm_stop)
     lat_bin_s = float(lat_bin_s)
 
     base_data = Path(data_dir or session.data_dir)
     grb_dir = base_data / bnname
 
-    _nai = nai_detector_ids
-    _bgo = bgo_detector_id
+    _nai, _bgo = nai_detector_ids, bgo_detector_id
     if _nai is None or _bgo is None:
         dets, *_ = select_gbm_detectors(str(grb_dir))
         auto_nai, auto_bgo = detectors_for_lightcurve(dets)
@@ -828,10 +757,9 @@ def plot_gbm_lat_lightcurve_figure(
         if isinstance(panel_data, dict):
             interactive_gbm_panels.append(panel_data)
 
-    bgo_panel_data = plot_mean_lightcurve_on_ax(
-        [bgo_b], axes[2], start=gbm_start, stop=gbm_stop, dt=gbm_dt, use_echans_start=bgo_es, use_echans_stop=bgo_ee,
-        title=f"BGO {bgo_detector_id} ({bgo_lo:g}–{bgo_hi:g} keV)",
-    )
+    bgo_panel_data = plot_mean_lightcurve_on_ax([bgo_b], axes[2], start=gbm_start, stop=gbm_stop, dt=gbm_dt,
+                                                use_echans_start=bgo_es, use_echans_stop=bgo_ee,
+                                                title=f"BGO {bgo_detector_id} ({bgo_lo:g}–{bgo_hi:g} keV)")
     if isinstance(bgo_panel_data, dict):
         interactive_gbm_panels.append(bgo_panel_data)
 
@@ -846,11 +774,8 @@ def plot_gbm_lat_lightcurve_figure(
         ax_lat.grid(True, alpha=0.3)
 
         ax_e = ax_lat.twinx()
-        t_plot = lat_time_rel[lat_plot]
-        e_plot = lat_energy_mev[lat_plot]
-        p_plot = lat_prob[lat_plot]
-        hi = p_plot >= float(lat_prob_threshold)
-        lo = p_plot < float(lat_prob_threshold)
+        t_plot, e_plot, p_plot = lat_time_rel[lat_plot], lat_energy_mev[lat_plot], lat_prob[lat_plot]
+        hi, lo = p_plot >= float(lat_prob_threshold), p_plot < float(lat_prob_threshold)
         if np.any(hi):
             ax_e.scatter(t_plot[hi], e_plot[hi], c="black", s=12, zorder=6, edgecolors="none")
         if np.any(lo):

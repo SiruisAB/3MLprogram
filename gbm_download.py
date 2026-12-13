@@ -73,8 +73,7 @@ def get_joint_target_list(csv_path: Path = DEFAULT_LAT_CSV, gbm_xls: Path = DEFA
     if "trigger_name" not in df_gbm.columns:
         raise ValueError("GBM catalog 中没有找到 trigger_name 列")
 
-    lat_keys = df_lat[lat_col].map(extract_date_key)
-    gbm_keys = df_gbm["trigger_name"].map(extract_date_key)
+    lat_keys, gbm_keys = df_lat[lat_col].map(extract_date_key), df_gbm["trigger_name"].map(extract_date_key)
 
     df_lat = df_lat.loc[lat_keys.notna()].copy()
     df_gbm = df_gbm.loc[gbm_keys.notna(), ["trigger_name"]].copy()

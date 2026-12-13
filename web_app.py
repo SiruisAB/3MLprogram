@@ -37,9 +37,8 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from grb_project.config import GRBProjectConfig, GRBRunOverrides
-from grb_project.joint_selection import (
-    batch_pid_alive, clear_batch_stop_flag, force_stop_batch, joint_batch_state_path, read_running_batch, request_batch_stop,
-)
+from grb_project.joint_selection import (batch_pid_alive, clear_batch_stop_flag, force_stop_batch, joint_batch_state_path,
+                                         read_running_batch, request_batch_stop)
 from grb_project import gbm_download, lat_download, lat_gcn_extract
 from grb_project.io_utils import load_lat_catalog
 from grb_project.project import GRBProject, _build_result_metadata, run_joint_lightcurve
@@ -106,9 +105,7 @@ def _catalog_year_from_label(label: str) -> Optional[int]:
     if not text.startswith("bn") or len(text) < 4:
         return None
     year_part = text[2:4]
-    if not year_part.isdigit():
-        return None
-    return 2000 + int(year_part)
+    return None if not year_part.isdigit() else 2000 + int(year_part)
 
 
 def _joint_gbm_lat_rows(df_catalog: pd.DataFrame, fermilat_catalog: pd.DataFrame) -> pd.DataFrame:
@@ -157,9 +154,8 @@ def _run_gbm_download_request(*, mode: str, bnname: str, list_text: str, save_di
     elif mode == "GRB 列表":
         targets = _parse_download_list_text(list_text)
     else:
-        targets = gbm_download.get_joint_target_list(
-            csv_path=Path(csv_path).expanduser(), gbm_xls=Path(gbm_xls).expanduser(), year_from=int(year_from), year_to=year_to,
-        )
+        targets = gbm_download.get_joint_target_list(csv_path=Path(csv_path).expanduser(), gbm_xls=Path(gbm_xls).expanduser(),
+                                                     year_from=int(year_from), year_to=year_to)
 
     if not targets:
         raise ValueError("没有可下载的目标 GRB")
@@ -168,10 +164,9 @@ def _run_gbm_download_request(*, mode: str, bnname: str, list_text: str, save_di
 
 
 def _run_lat_gcn_refresh_request(*, archive_url: str, archive_tar: str, archive_dir: str, output_csv: str):
-    return lat_gcn_extract.refresh_gcn_lat_data(
-        archive_url=archive_url, archive_tar_path=Path(archive_tar).expanduser(), archive_dir=Path(archive_dir).expanduser(),
-        output_csv=Path(output_csv).expanduser(),
-    )
+    return lat_gcn_extract.refresh_gcn_lat_data(archive_url=archive_url, archive_tar_path=Path(archive_tar).expanduser(),
+                                                archive_dir=Path(archive_dir).expanduser(),
+                                                output_csv=Path(output_csv).expanduser())
 
 
 def _run_lat_download_request(*, bnnames: Optional[Sequence[str]], year: Optional[int], month_from: int, catalog_xls: str,
@@ -190,8 +185,7 @@ def _parse_band_pairs(text: str, default: Sequence[tuple[float, float]]) -> list
         if len(parts) != 2:
             continue
         try:
-            lo = float(parts[0])
-            hi = float(parts[1])
+            lo, hi = float(parts[0]), float(parts[1])
         except Exception:
             continue
         if hi > lo:
@@ -209,17 +203,12 @@ def _parse_background_intervals(text: str, default: Sequence[str]) -> tuple[str,
     cleaned = [item.strip() for item in str(text).split(",") if item.strip()]
     if len(cleaned) >= 2:
         return tuple(cleaned)
-    if len(cleaned) == 1:
-        return cleaned[0], default[1]
-    return (default[0], default[1])
+    return (cleaned[0], default[1]) if len(cleaned) == 1 else (default[0], default[1])
 
 
 def _make_catalog_summary(df_recent: pd.DataFrame) -> pd.DataFrame:
-    preview_cols = [
-        col
-        for col in ("trigger_name", "bnname", "gcn_name", "t90_start", "t90", "ra", "dec")
-        if col in df_recent.columns
-    ]
+    columns = ("trigger_name", "bnname", "gcn_name", "t90_start", "t90", "ra", "dec")
+    preview_cols = [col for col in columns if col in df_recent.columns]
     return df_recent.loc[:, preview_cols] if preview_cols else df_recent
 
 
@@ -244,12 +233,10 @@ def _smart_active_interval(catalog_row: pd.Series, lat_row: Optional[pd.Series],
             text = _safe_text(candidate_row.get(key), "")
             if text:
                 return text
-        t05 = candidate_row.get("t05")
-        t95 = candidate_row.get("t95")
+        t05, t95 = candidate_row.get("t05"), candidate_row.get("t95")
         try:
             if t05 is not None and t95 is not None:
-                t05f = float(t05)
-                t95f = float(t95)
+                t05f, t95f = float(t05), float(t95)
                 if t95f > t05f:
                     return f"{t05f:g}-{t95f:g}"
         except Exception:
@@ -293,10 +280,8 @@ def _background_defaults(catalog_row: pd.Series, lat_row: Optional[pd.Series], t
 def _target_defaults(catalog_row: pd.Series, lat_row: Optional[pd.Series], target: str) -> dict[str, object]:
     grb_name = _safe_text(lat_row.get("gcn_name") if lat_row is not None else catalog_row.get("gcn_name", target), target).replace(" ", "")
     trigger_met = float(lat_row.get("trigger_met", 0.0)) if lat_row is not None else 0.0
-    t90_start = float(catalog_row.get("t90_start", 0.0))
-    t90 = float(catalog_row.get("t90", 8.0))
-    ra = float(catalog_row.get("ra", 0.0))
-    dec = float(catalog_row.get("dec", 0.0))
+    t90_start, t90 = float(catalog_row.get("t90_start", 0.0)), float(catalog_row.get("t90", 8.0))
+    ra, dec = float(catalog_row.get("ra", 0.0)), float(catalog_row.get("dec", 0.0))
     background_low, background_high = _background_defaults(catalog_row, lat_row, target)
     default_t0 = 0.0 if t90_start < 0 else t90_start
     default_t1 = t90_start + t90
@@ -334,11 +319,7 @@ def _show_result_summary(st, *, result_path: Path, metadata: Optional[dict] = No
 
 
 def _analysis_succeeded(summary: pd.DataFrame) -> bool:
-    return (
-        not summary.empty
-        and "analysis_status" in summary.columns
-        and summary["analysis_status"].astype(str).eq("completed").any()
-    )
+    return not summary.empty and "analysis_status" in summary and summary["analysis_status"].astype(str).eq("completed").any()
 
 
 def _single_result_dir(result_root: str, grb_name: str) -> Path:
@@ -421,20 +402,27 @@ def _render_special_burst_editor(st, *, prefix: str, target: str, grb_name: str,
                 st.error(f"保存失败：{exc}")
 
 
+def _page_defaults(st, prefix, target, catalog, lat_catalog):
+    def first(frame):
+        row = frame.loc[target]
+        return row.iloc[0] if isinstance(row, pd.DataFrame) else row
+
+    return _sync_target_defaults(st, prefix=prefix, target=target, catalog_row=first(catalog),
+                                 lat_row=first(lat_catalog) if target in lat_catalog.index else None)
+
+
+def _interval_input(st, prefix, defaults, field):
+    key = f"{prefix}_{field}"
+    return st.text_input(field, value=str(st.session_state.get(key, defaults[field])), key=key)
+
+
 def _run_single_analysis_page(*, st, base_cfg: GRBProjectConfig, df_catalog: pd.DataFrame, fermilat_catalog: pd.DataFrame,
                               target_options: Sequence[str], default_target: str) -> None:
     st.markdown("#### 单次分析")
     st.caption("结果会直接写到 `result_root/GRB名/`，并复用现有 `project.py` 分析流程。")
 
     target = st.selectbox("目标 GRB", options=target_options, index=target_options.index(default_target), key="single_target")
-    catalog_row = df_catalog.loc[target]
-    if isinstance(catalog_row, pd.DataFrame):
-        catalog_row = catalog_row.iloc[0]
-    lat_row = fermilat_catalog.loc[target] if target in fermilat_catalog.index else None
-    if isinstance(lat_row, pd.DataFrame):
-        lat_row = lat_row.iloc[0]
-    defaults = _sync_target_defaults(st, prefix="single", target=target, catalog_row=catalog_row, lat_row=lat_row)
-
+    defaults = _page_defaults(st, "single", target, df_catalog, fermilat_catalog)
     _show_target_context(st, defaults=defaults)
 
     analysis_mode = st.selectbox("analysis_mode", options=["gbm", "lat", "gbm+lat"], index=2, key="single_analysis_mode")
@@ -456,18 +444,12 @@ def _run_single_analysis_page(*, st, base_cfg: GRBProjectConfig, df_catalog: pd.
         gbm_start = st.number_input("gbm_start", value=float(defaults["gbm_start"]), step=0.5, key="single_gbm_start")
         gbm_stop = st.number_input("gbm_stop", value=float(defaults["gbm_stop"]), step=0.5, key="single_gbm_stop")
 
-    active_interval = st.text_input("active_interval",
-                                    value=str(st.session_state.get("single_active_interval", defaults["active_interval"])),
-                                    key="single_active_interval")
+    active_interval = _interval_input(st, "single", defaults, "active_interval")
     bg_low_col, bg_high_col = st.columns(2)
     with bg_low_col:
-        background_low = st.text_input("background_low",
-                                       value=str(st.session_state.get("single_background_low", defaults["background_low"])),
-                                       key="single_background_low")
+        background_low = _interval_input(st, "single", defaults, "background_low")
     with bg_high_col:
-        background_high = st.text_input("background_high",
-                                        value=str(st.session_state.get("single_background_high", defaults["background_high"])),
-                                        key="single_background_high")
+        background_high = _interval_input(st, "single", defaults, "background_high")
     _render_special_burst_editor(st, prefix="single", target=target, grb_name=grb_name.strip() or str(defaults["grb_name"]),
                                  active_interval=str(active_interval), background_low=str(background_low),
                                  background_high=str(background_high))
@@ -487,73 +469,56 @@ def _run_single_analysis_page(*, st, base_cfg: GRBProjectConfig, df_catalog: pd.
         special_burst_name = st.text_input("special_burst_name", value="", key="single_special_burst_name")
 
     with st.expander("绘图版式", expanded=False):
-        canvas_left, canvas_mid, canvas_right = st.columns(3)
-        with canvas_left:
-            diagnostic_width = st.number_input("Counts/SED 宽度 (in)", min_value=2.5, max_value=12.0,
-                                               value=5.0, step=0.1, key="single_diagnostic_width")
-            diagnostic_height = st.number_input("Counts/SED 高度 (in)", min_value=2.5, max_value=12.0,
-                                                value=3.8, step=0.1, key="single_diagnostic_height")
-        with canvas_mid:
-            spectrum_width = st.number_input("分离谱宽度 (in)", min_value=2.5, max_value=12.0,
-                                             value=12.0, step=0.1, key="single_spectrum_width_reference_v2")
-            spectrum_height = st.number_input("分离谱高度 (in)", min_value=2.5, max_value=12.0,
-                                              value=8.0, step=0.1, key="single_spectrum_height_reference_v2")
-            spectrum_font_mode_label = st.selectbox("分离谱字号模式", options=("参考原图字号", "按论文最终字号缩放"), index=0,
-                                                    key="single_spectrum_font_mode_v2")
-        with canvas_right:
-            corner_width = st.number_input("Corner 宽度 (in)", min_value=3.0, max_value=14.0,
-                                           value=5.0, step=0.1, key="single_corner_width")
-            corner_height = st.number_input("Corner 高度 (in)", min_value=3.0, max_value=14.0,
-                                            value=5.0, step=0.1, key="single_corner_height")
-
-        font_left, font_mid, font_right = st.columns(3)
-        with font_left:
-            axis_label_pt = st.number_input("最终轴标题字号 (pt)", min_value=5.0, max_value=16.0,
-                                            value=8.5, step=0.5, key="single_axis_label_pt")
-        with font_mid:
-            tick_label_pt = st.number_input("最终刻度字号 (pt)", min_value=5.0, max_value=16.0,
-                                            value=8.0, step=0.5, key="single_tick_label_pt")
-        with font_right:
-            legend_pt = st.number_input("最终图例字号 (pt)", min_value=5.0, max_value=16.0,
-                                        value=8.0, step=0.5, key="single_legend_pt")
+        plot_style = {}
+        panels = [("diagnostic", "Counts/SED ", 2.5, 12.0, 5.0, 3.8), ("spectrum", "分离谱", 2.5, 12.0, 12.0, 8.0),
+                  ("corner", "Corner ", 3.0, 14.0, 5.0, 5.0)]
+        for col, (panel, label, lo, hi, width, height) in zip(st.columns(3), panels):
+            with col:
+                for dim, title, default in (("width", "宽度", width), ("height", "高度", height)):
+                    key = f"{panel}_{dim}"
+                    suffix = "_reference_v2" if panel == "spectrum" else ""
+                    size = st.number_input(f"{label}{title} (in)", min_value=lo, max_value=hi, value=default, step=0.1,
+                                           key=f"single_{key}{suffix}")
+                    plot_style[f"{key}_in"] = float(size)
+                if panel == "spectrum":
+                    spectrum_font_mode_label = st.selectbox("分离谱字号模式", options=("参考原图字号", "按论文最终字号缩放"),
+                                                            index=0, key="single_spectrum_font_mode_v2")
+        fonts = [("axis_label_pt", "轴标题", 8.5), ("tick_label_pt", "刻度", 8.0), ("legend_pt", "图例", 8.0)]
+        for col, (key, label, default) in zip(st.columns(3), fonts):
+            with col:
+                size = st.number_input(f"最终{label}字号 (pt)", min_value=5.0, max_value=16.0,
+                                       value=default, step=0.5, key=f"single_{key}")
+                plot_style[key] = float(size)
 
         legend_counts, legend_spectrum, legend_counts_cols, legend_spectrum_cols, legend_bins = st.columns(5)
         legend_position_labels = {"顶部图例带": "top", "右上": "upper right", "左上": "upper left", "右下": "lower right",
                                   "左下": "lower left"}
         with legend_counts:
-            diagnostic_legend_position_label = st.selectbox(
-                "Counts/SED 图例位置", options=list(legend_position_labels), index=0, key="single_diagnostic_legend_position_v2",
-            )
+            diagnostic_legend_position_label = st.selectbox("Counts/SED 图例位置", options=list(legend_position_labels), index=0,
+                                                            key="single_diagnostic_legend_position_v2")
         with legend_spectrum:
-            spectrum_legend_position_label = st.selectbox(
-                "分离谱图例位置", options=list(legend_position_labels), index=2, key="single_spectrum_legend_position_v2",
-            )
+            spectrum_legend_position_label = st.selectbox("分离谱图例位置", options=list(legend_position_labels), index=2,
+                                                          key="single_spectrum_legend_position_v2")
             spectrum_legend_frame = st.checkbox("分离谱图例边框", value=True, key="single_spectrum_legend_frame_v2")
         with legend_counts_cols:
-            diagnostic_legend_columns = st.number_input(
-                "Counts 图例列数", min_value=1, max_value=6, value=4, step=1, key="single_diagnostic_legend_columns"
-            )
+            diagnostic_legend_columns = st.number_input("Counts 图例列数", min_value=1, max_value=6, value=4, step=1,
+                                                        key="single_diagnostic_legend_columns")
         with legend_spectrum_cols:
-            spectrum_legend_columns = st.number_input(
-                "分离谱图例列数", min_value=1, max_value=6, value=2, step=1, key="single_spectrum_legend_columns_reference_v2"
-            )
+            spectrum_legend_columns = st.number_input("分离谱图例列数", min_value=1, max_value=6, value=2, step=1,
+                                                      key="single_spectrum_legend_columns_reference_v2")
         with legend_bins:
             lat_plot_bins = st.number_input("LAT 展示 bin 数", min_value=2, max_value=20, value=5, step=1,
                                             key="single_lat_plot_bins")
             show_lat_upper_limits = st.checkbox("LAT 95% 上限", value=True, key="single_show_lat_upper_limits",
                                                 help="绘制 LAT 95% upper-limit 箭头")
 
-    plot_style = {"diagnostic_width_in": float(diagnostic_width), "diagnostic_height_in": float(diagnostic_height),
-                  "spectrum_width_in": float(spectrum_width), "spectrum_height_in": float(spectrum_height),
-                  "corner_width_in": float(corner_width), "corner_height_in": float(corner_height),
-                  "axis_label_pt": float(axis_label_pt), "tick_label_pt": float(tick_label_pt), "legend_pt": float(legend_pt),
-                  "diagnostic_legend_position": legend_position_labels[diagnostic_legend_position_label],
+    plot_style.update({"diagnostic_legend_position": legend_position_labels[diagnostic_legend_position_label],
                   "spectrum_legend_position": legend_position_labels[spectrum_legend_position_label],
                   "spectrum_legend_frame": bool(spectrum_legend_frame),
                   "spectrum_font_mode": ("reference" if spectrum_font_mode_label == "参考原图字号" else "manuscript"),
                   "diagnostic_legend_columns": int(diagnostic_legend_columns),
                   "spectrum_legend_columns": int(spectrum_legend_columns), "lat_plot_bins": int(lat_plot_bins),
-                  "show_lat_upper_limits": bool(show_lat_upper_limits)}
+                  "show_lat_upper_limits": bool(show_lat_upper_limits)})
 
     if st.button("开始运行", type="primary", key="single_run_button"):
         try:
@@ -576,26 +541,12 @@ def _run_single_analysis_page(*, st, base_cfg: GRBProjectConfig, df_catalog: pd.
         project.config.data_dir = str(Path(data_dir).expanduser())
         project.config.fixed_num_time_bins = int(fixed_num_time_bins) or None
         project.config.bnname = target
-        project.config.grbname = grb_name.strip() or str(defaults["grb_name"])
-        project.config.t0 = run_overrides.t0
-        project.config.t1 = run_overrides.t1
-        project.config.trigger_met = run_overrides.trigger_met
-        project.config.ra = run_overrides.ra
-        project.config.dec = run_overrides.dec
-        project.config.lat_three_ml_full = run_overrides.lat_three_ml_full
-        project.config.plot_joint_lightcurve = run_overrides.plot_joint_lightcurve
-        project.config.gbm_start = run_overrides.gbm_start
-        project.config.gbm_stop = run_overrides.gbm_stop
-        project.config.gbm_display_pad_before_s = run_overrides.gbm_display_pad_before_s
-        project.config.gbm_display_pad_after_s = run_overrides.gbm_display_pad_after_s
-        project.config.models = run_overrides.models
-        project.config.parallel_models = bool(run_overrides.parallel_models)
+        for key in ("grbname", "t0", "t1", "trigger_met", "ra", "dec", "lat_three_ml_full", "plot_joint_lightcurve",
+                    "gbm_start", "gbm_stop", "gbm_display_pad_before_s", "gbm_display_pad_after_s", "models",
+                    "parallel_models", "plot_style", "special_yaml", "special_burst_name", "lightcurve_active_interval",
+                    "lightcurve_background_intervals"):
+            setattr(project.config, key, getattr(run_overrides, key))
         project.config.model_workers = int(run_overrides.model_workers or 1)
-        project.config.plot_style = run_overrides.plot_style
-        project.config.special_yaml = run_overrides.special_yaml
-        project.config.special_burst_name = run_overrides.special_burst_name
-        project.config.lightcurve_active_interval = str(active_interval)
-        project.config.lightcurve_background_intervals = (str(background_low), str(background_high))
         set_result_root(result_root_value, summary_csv_name)
 
         with st.spinner("正在运行单次分析..."):
@@ -617,14 +568,7 @@ def _run_lightcurve_page(*, st, base_cfg: GRBProjectConfig, df_catalog: pd.DataF
     st.caption("此页直接调用后端同一套绘图逻辑，保存路径与元数据会写回结果目录。")
 
     target = st.selectbox("目标 GRB", options=target_options, index=target_options.index(default_target), key="lc_target")
-    catalog_row = df_catalog.loc[target]
-    if isinstance(catalog_row, pd.DataFrame):
-        catalog_row = catalog_row.iloc[0]
-    lat_row = fermilat_catalog.loc[target] if target in fermilat_catalog.index else None
-    if isinstance(lat_row, pd.DataFrame):
-        lat_row = lat_row.iloc[0]
-    defaults = _sync_target_defaults(st, prefix="lc", target=target, catalog_row=catalog_row, lat_row=lat_row)
-
+    defaults = _page_defaults(st, "lc", target, df_catalog, fermilat_catalog)
     _show_target_context(st, defaults=defaults)
 
     result_root = st.text_input("结果根目录 result_root", value=base_cfg.result_root, key="lc_result_root")
@@ -638,12 +582,12 @@ def _run_lightcurve_page(*, st, base_cfg: GRBProjectConfig, df_catalog: pd.DataF
     with col1:
         gbm_start = st.number_input("gbm_start", value=float(defaults["gbm_start"]), step=0.5, key="lc_gbm_start")
         gbm_stop = st.number_input("gbm_stop", value=float(defaults["gbm_stop"]), step=0.5, key="lc_gbm_stop")
-        active_interval = st.text_input("active_interval", value=str(st.session_state.get("lc_active_interval", defaults["active_interval"])), key="lc_active_interval")
+        active_interval = _interval_input(st, "lc", defaults, "active_interval")
         gbm_pad_before = st.number_input("display_window_pad_before_s", value=1.0, step=0.5, key="lc_gbm_pad_before_s")
         gbm_pad_after = st.number_input("display_window_pad_after_s", value=1.0, step=0.5, key="lc_gbm_pad_after_s")
     with col2:
-        background_low = st.text_input("background_low", value=str(st.session_state.get("lc_background_low", defaults["background_low"])), key="lc_background_low")
-        background_high = st.text_input("background_high", value=str(st.session_state.get("lc_background_high", defaults["background_high"])), key="lc_background_high")
+        background_low = _interval_input(st, "lc", defaults, "background_low")
+        background_high = _interval_input(st, "lc", defaults, "background_high")
         fixed_num_time_bins = st.number_input("fixed_num_time_bins", min_value=0, value=0, step=1, key="lc_fixed_num_time_bins")
         lat_prob_threshold = st.number_input("lat_prob_threshold", min_value=0.0, max_value=1.0, value=0.9, step=0.01, key="lc_lat_prob_threshold")
         nai_bands_text = st.text_input("nai_bands_kev", value="8-50,50-300", key="lc_nai_bands")
@@ -662,30 +606,27 @@ def _run_lightcurve_page(*, st, base_cfg: GRBProjectConfig, df_catalog: pd.DataF
             return
         result_root_value = str(Path(result_root).expanduser())
         project = _build_project(base_cfg, analysis_mode="gbm+lat", result_root=result_root_value, summary_csv_name=base_cfg.summary_csv_name)
-        project.config.data_dir = str(Path(data_dir).expanduser())
-        project.config.bnname = target
-        project.config.grbname = grb_name.strip() or str(defaults["grb_name"])
-        project.config.plot_joint_lightcurve = plot_joint_lightcurve
-        project.config.gbm_start = float(gbm_start)
-        project.config.gbm_stop = float(gbm_stop)
-        project.config.gbm_display_pad_before_s = float(gbm_pad_before)
-        project.config.gbm_display_pad_after_s = float(gbm_pad_after)
-        project.config.lightcurve_include_lat = bool(include_lat)
-        project.config.lightcurve_lat_prob_threshold = float(lat_prob_threshold)
-        project.config.lightcurve_nai_bands_kev = _parse_band_pairs(nai_bands_text, DEFAULT_NAI_BANDS)
-        project.config.lightcurve_bgo_band_kev = tuple(_parse_band_pairs(bgo_band_text, [DEFAULT_BGO_BAND])[0])
-        project.config.lightcurve_active_interval = str(active_interval)
-        project.config.lightcurve_background_intervals = (str(background_low), str(background_high))
-        project.config.special_yaml = special_yaml.strip() or None
-        project.config.special_burst_name = special_burst_name.strip() or None
+        cfg = project.config
+        name = grb_name.strip() or str(defaults["grb_name"])
+        cfg.data_dir = str(Path(data_dir).expanduser())
+        cfg.bnname, cfg.grbname = target, name
+        cfg.plot_joint_lightcurve = plot_joint_lightcurve
+        cfg.gbm_start, cfg.gbm_stop = float(gbm_start), float(gbm_stop)
+        cfg.gbm_display_pad_before_s, cfg.gbm_display_pad_after_s = float(gbm_pad_before), float(gbm_pad_after)
+        cfg.lightcurve_include_lat = bool(include_lat)
+        cfg.lightcurve_lat_prob_threshold = float(lat_prob_threshold)
+        cfg.lightcurve_nai_bands_kev = _parse_band_pairs(nai_bands_text, DEFAULT_NAI_BANDS)
+        cfg.lightcurve_bgo_band_kev = tuple(_parse_band_pairs(bgo_band_text, [DEFAULT_BGO_BAND])[0])
+        cfg.lightcurve_active_interval = str(active_interval)
+        cfg.lightcurve_background_intervals = (str(background_low), str(background_high))
+        cfg.special_yaml, cfg.special_burst_name = special_yaml.strip() or None, special_burst_name.strip() or None
         set_result_root(result_root_value, base_cfg.summary_csv_name)
 
-        result_dir = Path(result_root_value) / (grb_name.strip() or str(defaults["grb_name"]))
+        result_dir = Path(result_root_value) / name
         lat_dir = result_dir / "lat"
         lat_dir.mkdir(parents=True, exist_ok=True)
-        nai_bands = _parse_band_pairs(nai_bands_text, DEFAULT_NAI_BANDS)
-        bgo_band = _parse_band_pairs(bgo_band_text, [DEFAULT_BGO_BAND])[0]
-        background_tuple = (str(background_low), str(background_high))
+        nai_bands, bgo_band = cfg.lightcurve_nai_bands_kev, cfg.lightcurve_bgo_band_kev
+        background_tuple = cfg.lightcurve_background_intervals
         special_segments = None
         if special_yaml.strip():
             try:
@@ -694,53 +635,39 @@ def _run_lightcurve_page(*, st, base_cfg: GRBProjectConfig, df_catalog: pd.DataF
                 if not active_interval.strip() and special_cfg.get("active_interval"):
                     active_interval = str(special_cfg.get("active_interval")).strip()
                 if special_cfg.get("background_interval"):
-                    parsed_bg = _parse_background_intervals(str(special_cfg.get("background_interval")), background_tuple)
-                    background_tuple = parsed_bg
+                    background_tuple = _parse_background_intervals(str(special_cfg["background_interval"]), background_tuple)
             except Exception:
                 special_segments = None
 
         with st.spinner("正在生成光变曲线..."):
             try:
-                lc_out = run_joint_lightcurve(
-                    bnname=target, grb_name=grb_name.strip() or str(defaults["grb_name"]), result_dir=result_dir,
-                    lat_dir=lat_dir, trigger_met=float(trigger_met), data_dir=str(Path(data_dir).expanduser()),
-                    active_interval=str(active_interval), background_interval=",".join(background_tuple),
-                    fixed_num_time_bins=int(fixed_num_time_bins) or None, gbm_start=float(gbm_start), gbm_stop=float(gbm_stop),
-                    gbm_display_pad_before_s=float(gbm_pad_before), gbm_display_pad_after_s=float(gbm_pad_after),
-                    plot_joint_lightcurve=bool(plot_joint_lightcurve), include_lat=bool(include_lat),
-                    lat_prob_threshold=float(lat_prob_threshold), nai_bands_kev=tuple(nai_bands),
-                    bgo_band_kev=(float(bgo_band[0]), float(bgo_band[1])), special_time_segments=special_segments,
-                    out_path=Path(result_root_value)
-                    / (grb_name.strip() or str(defaults["grb_name"]))
-                    / f"{grb_name.strip() or str(defaults['grb_name'])}_lightcurve.png",
-                )
-                metadata = _build_result_metadata(
-                    grb_name=grb_name.strip() or str(defaults["grb_name"]), bnname=target, analysis_mode="gbm+lat",
-                    result_dir=result_dir, t0=float(gbm_start), t1=float(gbm_stop), ra=float(defaults["ra"]),
-                    dec=float(defaults["dec"]), background_interval=",".join(background_tuple),
-                    active_interval=str(active_interval),
-                    time_segments=special_segments or [{"tstart": float(gbm_start), "tstop": float(gbm_stop), "tag": "lightcurve"}],
-                    models=None, special_yaml=special_yaml.strip() or None,
-                    special_burst_name=special_burst_name.strip() or None, lat_three_ml_full=False,
-                    plot_joint_lightcurve=bool(plot_joint_lightcurve), gbm_start=float(gbm_start), gbm_stop=float(gbm_stop),
-                    gbm_display_pad_before_s=float(gbm_pad_before), gbm_display_pad_after_s=float(gbm_pad_after),
-                    lightcurve_include_lat=bool(include_lat), lightcurve_lat_prob_threshold=float(lat_prob_threshold),
-                    lightcurve_nai_bands_kev=tuple(nai_bands), lightcurve_bgo_band_kev=(float(bgo_band[0]), float(bgo_band[1])),
-                    lightcurve_active_interval=str(active_interval), lightcurve_background_intervals=background_tuple,
-                    lightcurve_path=str(lc_out), lightcurve_request={
-                        "bnname": target, "grb_name": grb_name.strip() or str(defaults["grb_name"]),
-                        "trigger_met": float(trigger_met), "data_dir": str(Path(data_dir).expanduser()),
-                        "lat_prob_bn_dir": str(lat_dir), "gbm_start": float(gbm_start), "gbm_stop": float(gbm_stop),
-                        "active_interval": str(active_interval), "background_intervals": list(background_tuple),
-                        "fixed_num_time_bins": int(fixed_num_time_bins) or None, "special_time_segments": special_segments,
-                        "display_window_pad_before_s": float(gbm_pad_before),
-                        "display_window_pad_after_s": float(gbm_pad_after), "include_lat": bool(include_lat),
-                        "lat_prob_threshold": float(lat_prob_threshold), "nai_bands_kev": [list(v) for v in nai_bands],
-                        "bgo_band_kev": list(bgo_band),
-                    },
-                )
+                window = dict(gbm_start=cfg.gbm_start, gbm_stop=cfg.gbm_stop,
+                              gbm_display_pad_before_s=cfg.gbm_display_pad_before_s,
+                              gbm_display_pad_after_s=cfg.gbm_display_pad_after_s)
+                common = dict(bnname=target, grb_name=name, result_dir=result_dir, active_interval=str(active_interval),
+                              background_interval=",".join(background_tuple), plot_joint_lightcurve=bool(plot_joint_lightcurve), **window)
+                bins = int(fixed_num_time_bins) or None
+                bands = dict(include_lat=cfg.lightcurve_include_lat, lat_prob_threshold=cfg.lightcurve_lat_prob_threshold,
+                             nai_bands_kev=tuple(nai_bands), bgo_band_kev=tuple(map(float, bgo_band)))
+                lc_out = run_joint_lightcurve(**common, **bands, lat_dir=lat_dir, trigger_met=float(trigger_met),
+                                              data_dir=cfg.data_dir, fixed_num_time_bins=bins, special_time_segments=special_segments,
+                                              out_path=result_dir / f"{name}_lightcurve.png")
+                request = dict(bnname=target, grb_name=name, trigger_met=float(trigger_met), data_dir=cfg.data_dir,
+                               lat_prob_bn_dir=str(lat_dir), gbm_start=cfg.gbm_start, gbm_stop=cfg.gbm_stop,
+                               active_interval=str(active_interval), background_intervals=list(background_tuple),
+                               fixed_num_time_bins=bins, special_time_segments=special_segments,
+                               display_window_pad_before_s=cfg.gbm_display_pad_before_s,
+                               display_window_pad_after_s=cfg.gbm_display_pad_after_s, include_lat=cfg.lightcurve_include_lat,
+                               lat_prob_threshold=cfg.lightcurve_lat_prob_threshold, nai_bands_kev=[list(v) for v in nai_bands],
+                               bgo_band_kev=list(bgo_band))
+                segments = special_segments or [{"tstart": cfg.gbm_start, "tstop": cfg.gbm_stop, "tag": "lightcurve"}]
+                metadata = _build_result_metadata(**common, analysis_mode="gbm+lat", t0=cfg.gbm_start, t1=cfg.gbm_stop,
+                    ra=float(defaults["ra"]), dec=float(defaults["dec"]), time_segments=segments, models=None,
+                    special_yaml=cfg.special_yaml, special_burst_name=cfg.special_burst_name, lat_three_ml_full=False,
+                    **{f"lightcurve_{k}": v for k, v in bands.items()}, lightcurve_active_interval=str(active_interval),
+                    lightcurve_background_intervals=background_tuple, lightcurve_path=str(lc_out), lightcurve_request=request)
                 _show_result_summary(st, result_path=Path(lc_out).resolve(), metadata=metadata)
-                _show_lightcurve_plot(st, Path(lc_out), caption=f"{grb_name.strip() or str(defaults['grb_name'])} 光变曲线")
+                _show_lightcurve_plot(st, Path(lc_out), caption=f"{name} 光变曲线")
             except Exception as exc:  # noqa: BLE001
                 st.error(f"光变曲线生成失败：{exc}")
 
@@ -763,12 +690,7 @@ def _run_gbm_download_page(*, st, base_cfg: GRBProjectConfig) -> None:
     if mode == "单个 GRB":
         bnname = st.text_input("bnname", value="bn231129799", key="download_bnname")
     elif mode == "GRB 列表":
-        list_text = st.text_area(
-            "GRB 列表",
-            value="bn231129799\n",
-            help="每行一个 bnname，空行和 # 开头的行会被忽略。",
-            key="download_list_text",
-        )
+        list_text = st.text_area("GRB 列表", value="bn231129799\n", help="每行一个 bnname，空行和 # 开头的行会被忽略。", key="download_list_text")
     else:
         csv_path = st.text_input("LAT 过滤 CSV", value=csv_path, key="download_csv_path")
         gbm_xls = st.text_input("GBM catalog Excel", value=gbm_xls, key="download_gbm_xls")
@@ -848,14 +770,7 @@ def _run_special_burst_page(*, st, df_catalog: pd.DataFrame, fermilat_catalog: p
 
     target = st.selectbox("bnname / 目标 GRB", options=target_options, index=target_options.index(default_target),
                           key="special_page_target")
-    catalog_row = df_catalog.loc[target]
-    if isinstance(catalog_row, pd.DataFrame):
-        catalog_row = catalog_row.iloc[0]
-    lat_row = fermilat_catalog.loc[target] if target in fermilat_catalog.index else None
-    if isinstance(lat_row, pd.DataFrame):
-        lat_row = lat_row.iloc[0]
-    defaults = _sync_target_defaults(st, prefix="special_page", target=target, catalog_row=catalog_row, lat_row=lat_row)
-
+    defaults = _page_defaults(st, "special_page", target, df_catalog, fermilat_catalog)
     _show_target_context(st, defaults=defaults)
 
     cols = st.columns(2)

@@ -42,6 +42,7 @@ from astropy.table import Table
 from scipy import integrate, optimize, stats
 
 from . import theory as theory01
+from .theory import C, M_P, SIGMA_T, SIGMA_SB, KEV_TO_K, KEV_TO_ERG
 
 PKG_DIR = Path(__file__).resolve().parents[1]
 ROOT = Path("/home/mxr/lee/gbmtest")
@@ -51,12 +52,6 @@ P0_DIR = ROOT / "p0_v8"
 OUT_DIR = ROOT / "cospatial_study"
 
 H0, OM, C_KM = 67.7, 0.31, 299792.458
-C = theory01.C
-M_P = theory01.M_P
-SIGMA_T = theory01.SIGMA_T
-SIGMA_SB = theory01.SIGMA_SB
-KEV_TO_K = theory01.KEV_TO_K
-KEV_TO_ERG = theory01.KEV_TO_ERG
 
 Z_SUPPLEMENT = {"bn221009553": (0.151, "GCN/afterglow_spectroscopic"),
                 "bn231129799": (0.500, "PSEUDO_Z_EXCLUDED_FROM_QUANTITATIVE")}
@@ -141,8 +136,7 @@ def extract_prompt_lat_photons(bnname: str, ra: float, dec: float, meta: dict, g
     """
     lat_dir = RESULTS_V8 / bnname / "lat"
     fits_list = sorted(lat_dir.glob("prompt_selection_new_LAT_*.fit"))
-    t0_meta = float(meta.get("t0", 0.0))
-    t1_meta = float(meta.get("t1", 0.0))
+    t0_meta, t1_meta = float(meta.get("t0", 0.0)), float(meta.get("t1", 0.0))
 
     out = {"n_lat_roi_raw": 0, "n_lat_roi_win": 0, "n_lat_psf": 0, "n_gev_psf": 0,
            "e_max_roi_mev": np.nan, "t_emax_roi_s": np.nan, "e_max_psf_mev": np.nan, "t_emax_psf_s": np.nan,
@@ -163,8 +157,7 @@ def extract_prompt_lat_photons(bnname: str, ra: float, dec: float, meta: dict, g
             if "GTI" in h:
                 has_gti = True
             hdr = h["EVENTS"].header
-            tstart = float(hdr.get("TSTART", np.nan))
-            trig_hdr = hdr.get("TRIGTIME", None)
+            tstart, trig_hdr = float(hdr.get("TSTART", np.nan)), hdr.get("TRIGTIME", None)
             if trig_hdr is not None and np.isfinite(float(trig_hdr)):
                 trig_use = float(trig_hdr)
                 ref_statuses.add("FT1_TRIGTIME_HEADER")
@@ -192,8 +185,7 @@ def extract_prompt_lat_photons(bnname: str, ra: float, dec: float, meta: dict, g
 
     t_rel = np.concatenate(t_rel_all)
     en = np.concatenate(e_all)
-    ra_p = np.concatenate(ra_all)
-    dec_p = np.concatenate(dec_all)
+    ra_p, dec_p = np.concatenate(ra_all), np.concatenate(dec_all)
 
     coords = np.column_stack([np.round(t_rel, 6), np.round(en, 3), np.round(ra_p, 4), np.round(dec_p, 4)])
     _, uniq_idx = np.unique(coords, axis=0, return_index=True)
@@ -245,8 +237,7 @@ def extract_prompt_lat_photons(bnname: str, ra: float, dec: float, meta: dict, g
 def compute_gbm_mvt_and_lc(bnname: str, bkg_str: str, meta: dict,
                            bti_windows: Optional[List[Tuple[float, float]]] = None) -> dict:
     gbm_dir = ROOT / "GBM_data" / bnname
-    t0 = float(meta.get("t0", 0.0))
-    t1 = float(meta.get("t1", 10.0))
+    t0, t1 = float(meta.get("t0", 0.0)), float(meta.get("t1", 10.0))
     dur = max(0.2, t1 - t0)
     dets = []
     for mf in sorted((RESULTS_V8 / bnname).glob("*/reproducibility/*/manifest.json")):
@@ -275,8 +266,7 @@ def compute_gbm_mvt_and_lc(bnname: str, bkg_str: str, meta: dict,
                 idx = np.arange(len(emid))
             c0, c1 = int(idx[0]), int(idx[-1])
             ev = h["EVENTS"].data
-            times = ev["TIME"].astype(np.float64) - trig
-            pha = ev["PHA"].astype(np.int32)
+            times, pha = ev["TIME"].astype(np.float64) - trig, ev["PHA"].astype(np.int32)
             t_events.append(times[(pha >= c0) & (pha <= c1)])
     if not t_events:
         return {"t_gbm_peak_s": np.nan, "gbm_peak_detected": False, "dt_mvt_s": np.nan,
@@ -305,8 +295,7 @@ def compute_gbm_mvt_and_lc(bnname: str, bkg_str: str, meta: dict,
     for b0, b1 in bti_windows or []:
         win_ev = win_ev[~((win_ev >= b0) & (win_ev < b1))]
 
-    mvt_val = np.nan
-    mvt_status = "UNRESOLVED_NO_VARIABILITY"
+    mvt_val, mvt_status = np.nan, "UNRESOLVED_NO_VARIABILITY"
     for dt_try in [0.008, 0.016, 0.032, 0.064, 0.128, 0.256, 0.512, 1.024, 2.048]:
         if dt_try > 0.5 * dur:
             break
@@ -324,16 +313,14 @@ def compute_gbm_mvt_and_lc(bnname: str, bkg_str: str, meta: dict,
         diffs = np.abs(np.diff(cnts.astype(float)))
         sigma_diffs = np.sqrt(np.maximum(1.0, cnts[:-1] + cnts[1:]))
         if np.any((diffs / sigma_diffs)[adj_valid] >= 5.0):
-            mvt_val = float(edges[1] - edges[0])
-            mvt_status = "DETECTED_ADJACENT_DIFF"
+            mvt_val, mvt_status = float(edges[1] - edges[0]), "DETECTED_ADJACENT_DIFF"
             break
 
     n_lc = max(5, min(200, int(round(dur / max(0.032, min(1.024, round(dur / 80.0 / 0.064) * 0.064))))))
     edges = np.linspace(t0, t1, n_lc + 1)
     widths = np.diff(edges)
     cnts, _ = np.histogram(win_ev, bins=edges)
-    rates = cnts / widths - bkg_rate
-    ctrs = 0.5 * (edges[:-1] + edges[1:])
+    rates, ctrs = cnts / widths - bkg_rate, 0.5 * (edges[:-1] + edges[1:])
     snr_bins = (cnts - bkg_rate * widths) / np.sqrt(np.maximum(1.0, cnts + bkg_rate * widths))
     imax = int(np.argmax(snr_bins))
     peak_det = bool(snr_bins[imax] >= 3.0)
@@ -342,9 +329,8 @@ def compute_gbm_mvt_and_lc(bnname: str, bkg_str: str, meta: dict,
             "gbm_edges": edges, "gbm_net": rates}
 
 
-def discrete_ccf_and_lag_with_err(
-    gbm_edges: np.ndarray, gbm_net: np.ndarray, lat_times: np.ndarray, n_boot: int = 200, seed: int = 7
-) -> Tuple[float, float, float, float]:
+def discrete_ccf_and_lag_with_err(gbm_edges: np.ndarray, gbm_net: np.ndarray, lat_times: np.ndarray, n_boot: int = 200,
+                                  seed: int = 7) -> Tuple[float, float, float, float]:
     if gbm_edges is None or len(lat_times) < 8:
         return np.nan, np.nan, np.nan, np.nan
     lat_cnts, _ = np.histogram(lat_times, bins=gbm_edges)
@@ -374,10 +360,24 @@ def discrete_ccf_and_lag_with_err(
     return float(r0), float(p0), float(best_lag), lag_err
 
 
+def _response_matrix(mat, eb):
+    """Expand OGIP groups; F_CHAN in these LAT responses starts at one."""
+    drm = np.zeros((len(mat), len(eb)), dtype=float)
+    for i, row in enumerate(mat):
+        if int(row["N_GRP"]) == 0:
+            continue
+        fc, nc, mv = np.atleast_1d(row["F_CHAN"]), np.atleast_1d(row["N_CHAN"]), np.atleast_1d(row["MATRIX"])
+        ptr = 0
+        for g in range(int(row["N_GRP"])):
+            c0, cl = int(fc[g]) - 1, int(nc[g])
+            drm[i, c0:c0 + cl] = mv[ptr:ptr + cl]
+            ptr += cl
+    return drm
+
+
 def load_lat_pha_rsp(bnname: str) -> Optional[dict]:
     lat_dir = RESULTS_V8 / bnname / "lat"
-    phas = sorted(lat_dir.glob("prompt_selection_new_LAT_*.pha"))
-    rsps = sorted(lat_dir.glob("prompt_selection_new_LAT_*.rsp"))
+    phas, rsps = sorted(lat_dir.glob("prompt_selection_new_LAT_*.pha")), sorted(lat_dir.glob("prompt_selection_new_LAT_*.rsp"))
     if not phas or not rsps:
         return None
     with fits.open(rsps[0]) as rh, fits.open(phas[0]) as ph:
@@ -385,20 +385,10 @@ def load_lat_pha_rsp(bnname: str) -> Optional[dict]:
         eb = rh["EBOUNDS"].data
         expo = float(ph["SPECTRUM"].header["EXPOSURE"])
         obs = ph["SPECTRUM"].data["COUNTS"].astype(float)
-        drm = np.zeros((len(mat), len(eb)), dtype=float)
-        for i, row in enumerate(mat):
-            if int(row["N_GRP"]) == 0:
-                continue
-            fc, nc, mv = np.atleast_1d(row["F_CHAN"]), np.atleast_1d(row["N_CHAN"]), np.atleast_1d(row["MATRIX"])
-            ptr = 0
-            for g in range(int(row["N_GRP"])):
-                c0, cl = int(fc[g]) - 1, int(nc[g])
-                drm[i, c0:c0 + cl] = mv[ptr:ptr + cl]
-                ptr += cl
+        drm = _response_matrix(mat, eb)
         elo, ehi = mat["ENERG_LO"].astype(float), mat["ENERG_HI"].astype(float)
-        return {"elo": elo, "ehi": ehi, "emid": np.sqrt(elo * ehi), "de": ehi - elo,
-                "drm": drm, "emin_ch": eb["E_MIN"].astype(float), "emax_ch": eb["E_MAX"].astype(float),
-                "expo": expo, "obs": obs}
+        return {"elo": elo, "ehi": ehi, "emid": np.sqrt(elo * ehi), "de": ehi - elo, "drm": drm,
+                "emin_ch": eb["E_MIN"].astype(float), "emax_ch": eb["E_MAX"].astype(float), "expo": expo, "obs": obs}
 
 
 def fit_prompt_lat_powerlaw_cstat(lat_rsp: dict) -> Tuple[float, float, float]:

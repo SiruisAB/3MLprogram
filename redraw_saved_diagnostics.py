@@ -116,8 +116,7 @@ def _lat_token(start: float, stop: float) -> str:
 def _find_lat_plugin_files(result_dir: Path, start: float, stop: float) -> tuple[Path, Path]:
     lat_dir = result_dir / "lat" if (result_dir / "lat").is_dir() else result_dir
     token = _lat_token(start, stop)
-    pha = lat_dir / f"prompt_selection_new_LAT_{token}.pha"
-    rsp = lat_dir / f"prompt_selection_new_LAT_{token}.rsp"
+    pha, rsp = lat_dir / f"prompt_selection_new_LAT_{token}.pha", lat_dir / f"prompt_selection_new_LAT_{token}.rsp"
     if not pha.is_file() or not rsp.is_file():
         raise FileNotFoundError(f"Missing LAT PHA/RSP for {start:g}-{stop:g}: {pha}, {rsp}")
     return pha, rsp

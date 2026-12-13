@@ -9,6 +9,7 @@ import os
 import queue as queue_module
 import time
 import traceback
+from functools import partial
 from pathlib import Path
 from typing import Optional, Sequence
 
@@ -53,9 +54,7 @@ def _configured_value(run_overrides: Optional[GRBRunOverrides], project_config: 
 def _normalize_targets(target_grbs) -> Optional[list[str]]:
     if target_grbs is None:
         return None
-    if isinstance(target_grbs, (str, bytes)):
-        return [str(target_grbs)]
-    return [str(value) for value in target_grbs]
+    return [str(target_grbs)] if isinstance(target_grbs, (str, bytes)) else [str(value) for value in target_grbs]
 
 
 def _atomic_write_summary(rows: list, path: Path) -> None:
@@ -77,9 +76,7 @@ def _atomic_write_summary(rows: list, path: Path) -> None:
 
 
 def _effective_fit_mode(requested_mode: str, lat_plugin: object) -> str:
-    if _mode_includes(requested_mode, "lat") and lat_plugin is not None:
-        return "gbm+lat"
-    return "gbm"
+    return 'gbm+lat' if _mode_includes(requested_mode, 'lat') and lat_plugin is not None else 'gbm'
 
 
 def _parallel_model_settings(project_config: Optional[GRBProjectConfig],
@@ -118,9 +115,7 @@ def _postprocess_grace_s(timeout_s: Optional[float]) -> Optional[float]:
             return val if val > 0 else None
         except (TypeError, ValueError):
             pass
-    if timeout_s is None:
-        return None
-    return max(180.0, float(timeout_s))
+    return None if timeout_s is None else max(180.0, float(timeout_s))
 
 
 def _model_fit_worker_entry(result_queue, fit_kwargs: dict, sampling_done_event=None) -> None:
@@ -272,18 +267,13 @@ def _normalize_time_segments(time_segments: object) -> list[dict]:
         if not isinstance(item, dict):
             continue
         if "tstart" in item and "tstop" in item:
-            tstart = float(item["tstart"])
-            tstop = float(item["tstop"])
-            normalized.append({"name": item.get("name"),
-                              "tag": _as_text(item.get("tag"), _as_text(item.get("name"), f"seg{idx + 1}")), "tstart": tstart,
-                              "tstop": tstop})
+            start, stop = item["tstart"], item["tstop"]
+        elif "start" in item and "stop" in item:
+            start, stop = item["start"], item["stop"]
+        else:
             continue
-        if "start" in item and "stop" in item:
-            tstart = float(item["start"])
-            tstop = float(item["stop"])
-            normalized.append({"name": item.get("name"),
-                              "tag": _as_text(item.get("tag"), _as_text(item.get("name"), f"seg{idx + 1}")), "tstart": tstart,
-                              "tstop": tstop})
+        tag = _as_text(item.get("tag"), _as_text(item.get("name"), f"seg{idx + 1}"))
+        normalized.append({"name": item.get("name"), "tag": tag, "tstart": float(start), "tstop": float(stop)})
     return normalized
 
 
@@ -326,15 +316,10 @@ def _build_result_metadata(
 
 
 def _default_model_list(project_config: Optional[GRBProjectConfig], run_overrides: Optional[GRBRunOverrides]) -> list[str]:
-    override_models = getattr(run_overrides, "models", None)
-    if override_models:
-        return [str(m).strip() for m in override_models if str(m).strip()]
-    if project_config is not None and project_config.models:
-        return [str(m).strip() for m in project_config.models if str(m).strip()]
-    if project_config is not None and getattr(project_config, "model_preset", None):
-        preset = str(project_config.model_preset).strip().lower()
-        if preset == "gbm_only":
-            return ["band", "comp", "blackbody"]
+    for source in (run_overrides, project_config):
+        models = getattr(source, "models", None)
+        if models:
+            return [str(m).strip() for m in models if str(m).strip()]
     return ["band", "comp", "blackbody"]
 
 
@@ -391,9 +376,7 @@ def _resolve_gbm_source_dir(bnname: str, grb_name: str) -> str:
     for candidate in existing:
         if _gbm_dir_has_data(candidate):
             return str(candidate)
-    if existing:
-        return str(existing[0])
-    return str(candidates[-1])
+    return str(existing[0]) if existing else str(candidates[-1])
 
 
 def _resolve_lat_extended_dir(grb_name: str) -> str:
@@ -533,8 +516,7 @@ def _run_gbm_analysis(*, grb_name: str, bnname: str, result_dir: Path, gbm_dir: 
     summary_rows: list[dict] = []
     time_series: dict = {}
     for seg_idx, seg in enumerate(time_segments, start=1):
-        bin_start = float(seg["tstart"])
-        bin_end = float(seg["tstop"])
+        bin_start, bin_end = float(seg["tstart"]), float(seg["tstop"])
         seg_tag = _as_text(seg.get("tag"), f"seg{seg_idx}")
         plugins: list = []
         successful_dets: list[str] = []
@@ -550,25 +532,24 @@ def _run_gbm_analysis(*, grb_name: str, bnname: str, result_dir: Path, gbm_dir: 
             if plugin is not None:
                 plugins.append(plugin)
                 successful_dets.append(det)
-        eff_area_enabled = bool(_configured_value(run_overrides, project_config, "effective_area_correction", True))
-        eff_area_bounds = _configured_value(run_overrides, project_config, "effective_area_bounds", (0.8, 1.2))
-        eff_area_prior = _configured_value(run_overrides, project_config, "effective_area_prior", "gaussian")
-        eff_area_sigma = _configured_value(run_overrides, project_config, "effective_area_sigma", 0.05)
+        option = partial(_configured_value, run_overrides, project_config)
         eff_area_ref_det = apply_effective_area_correction(
-            plugins, successful_dets, enabled=eff_area_enabled, bounds=eff_area_bounds, prior=eff_area_prior,
-            sigma=eff_area_sigma,
-        )
+            plugins, successful_dets, enabled=bool(option("effective_area_correction", True)),
+            bounds=option("effective_area_bounds", (0.8, 1.2)), prior=option("effective_area_prior", "gaussian"),
+            sigma=option("effective_area_sigma", 0.05))
+
+        duration = float(bin_end - bin_start)
+
+        def failed_row(model, mode, note, detectors=""):
+            return {"grb_name": grb_name, "bnname": bnname, "model": model, "analysis_mode": mode, "AIC": None, "BIC": None,
+                    "Flux(erg/cm2/s)": None, "FTot(erg/cm2/s)": None, "Fluence(erg/cm2)": None, "FBB(erg/cm2/s)": None,
+                    "log_marginal_likelihood": None, "duration": duration, "num_time_bins": len(time_segments),
+                    "bin_start_time": bin_start, "bin_end_time": bin_end, "bin_duration": duration,
+                    "result_dir": str(result_dir / model), "source_dir": source_dir, "segment_tag": seg_tag,
+                    "detectors": detectors, "analysis_status": "failed", "analysis_note": note}
 
         if not plugins:
-            for model_str in models:
-                summary_rows.append({"grb_name": grb_name, "bnname": bnname, "model": model_str, "analysis_mode": analysis_mode,
-                                    "AIC": None, "BIC": None, "Flux(erg/cm2/s)": None, "FTot(erg/cm2/s)": None,
-                                    "Fluence(erg/cm2)": None, "FBB(erg/cm2/s)": None, "log_marginal_likelihood": None,
-                                    "duration": float(bin_end - bin_start), "num_time_bins": len(time_segments),
-                                    "bin_start_time": bin_start, "bin_end_time": bin_end,
-                                    "bin_duration": float(bin_end - bin_start), "result_dir": str(result_dir / model_str),
-                                    "source_dir": source_dir, "segment_tag": seg_tag, "detectors": "",
-                                    "analysis_status": "failed", "analysis_note": "没有成功构建 GBM 插件"})
+            summary_rows.extend(failed_row(model, analysis_mode, "没有成功构建 GBM 插件") for model in models)
             continue
 
         lat_plugin = None
@@ -584,8 +565,7 @@ def _run_gbm_analysis(*, grb_name: str, bnname: str, result_dir: Path, gbm_dir: 
         else:
             log(f"{bnname}: 本 bin [{bin_start:g}, {bin_end:g}] 未接入 LAT plugin，" "当前仅执行 GBM 拟合")
         datalist = DataList(lat_plugin, *plugins) if lat_plugin is not None else DataList(*plugins)
-        duration = float(bin_end - bin_start)
-        plot_style = _configured_value(run_overrides, project_config, "plot_style", None)
+        plot_style = option("plot_style")
         model_jobs: list[dict] = []
         model_dirs: list[Path] = []
         for model_str in models:
@@ -602,15 +582,12 @@ def _run_gbm_analysis(*, grb_name: str, bnname: str, result_dir: Path, gbm_dir: 
         fit_timeout_s = _model_fit_timeout_s(project_config, run_overrides)
         can_fork = "fork" in mp.get_all_start_methods() and not mp.current_process().daemon
         use_parallel = can_fork and parallel_models and len(model_jobs) >= 2
+        active_workers = min(model_workers, len(model_jobs)) if use_parallel else 1
         # 单模型及串行任务也需要可终止的独立进程，否则 --model-timeout-s 无效。
         if use_parallel or (can_fork and fit_timeout_s is not None):
-            active_workers = min(model_workers, len(model_jobs)) if use_parallel else 1
             timeout_note = (f", 单模型超时 {fit_timeout_s:g}s" if fit_timeout_s else ", 单模型不限时")
-            log(
-                f"{bnname}: running {len(model_jobs)} models with "
-                f"{active_workers} parallel processes for bin {bin_start:g}-{bin_end:g}"
-                f"{timeout_note}"
-            )
+            log(f"{bnname}: running {len(model_jobs)} models with {active_workers} parallel processes "
+                f"for bin {bin_start:g}-{bin_end:g}{timeout_note}")
             outcomes = _run_parallel_model_jobs(model_jobs, active_workers, fit_timeout_s)
         else:
             if fit_timeout_s is not None:
@@ -623,39 +600,25 @@ def _run_gbm_analysis(*, grb_name: str, bnname: str, result_dir: Path, gbm_dir: 
                 except Exception as exc:  # noqa: BLE001
                     outcomes.append({"ok": False, "error": str(exc)})
 
+        detectors = ",".join(successful_dets)
+        note = "GBM 拟合已完成"
+        if lat_plugin is not None:
+            note = "GBM+LAT 联合拟合已完成"
+        elif _mode_includes(analysis_mode, "lat"):
+            note = "LAT plugin 不可用，已降级为 GBM 拟合"
         for model_str, model_dir, outcome in zip(models, model_dirs, outcomes):
             if outcome.get("ok"):
                 row = outcome["row"]
-                row.update(
-                    {
-                        "result_dir": str(model_dir), "source_dir": source_dir, "segment_tag": seg_tag,
-                        "detectors": ",".join(successful_dets), "effective_area_reference": eff_area_ref_det or "",
-                        "analysis_status": "completed", "analysis_note": (
-                            "GBM+LAT 联合拟合已完成"
-                            if lat_plugin is not None
-                            else "LAT plugin 不可用，已降级为 GBM 拟合"
-                            if _mode_includes(analysis_mode, "lat")
-                            else "GBM 拟合已完成"
-                        ), "parallel_models": use_parallel, "model_workers": (
-                            min(model_workers, len(model_jobs)) if use_parallel else 1
-                        ),
-                    }
-                )
-                summary_rows.append(row)
-                continue
-
-            error = str(outcome.get("error") or "unknown model worker failure")
-            log(f"{bnname}: model {model_str} failed in {bin_start:g}-{bin_end:g}: {error}")
-            if outcome.get("traceback"):
-                log(str(outcome["traceback"]))
-            summary_rows.append({"grb_name": grb_name, "bnname": bnname, "model": model_str, "analysis_mode": fit_mode,
-                                "AIC": None, "BIC": None, "Flux(erg/cm2/s)": None, "FTot(erg/cm2/s)": None,
-                                "Fluence(erg/cm2)": None, "FBB(erg/cm2/s)": None, "log_marginal_likelihood": None,
-                                "duration": duration, "num_time_bins": len(time_segments), "bin_start_time": bin_start,
-                                "bin_end_time": bin_end, "bin_duration": duration, "result_dir": str(model_dir),
-                                "source_dir": source_dir, "segment_tag": seg_tag, "detectors": ",".join(successful_dets),
-                                "analysis_status": "failed", "analysis_note": error, "parallel_models": use_parallel,
-                                "model_workers": (min(model_workers, len(model_jobs)) if use_parallel else 1)})
+                row.update(result_dir=str(model_dir), source_dir=source_dir, segment_tag=seg_tag, detectors=detectors,
+                           effective_area_reference=eff_area_ref_det or "", analysis_status="completed", analysis_note=note)
+            else:
+                error = str(outcome.get("error") or "unknown model worker failure")
+                log(f"{bnname}: model {model_str} failed in {bin_start:g}-{bin_end:g}: {error}")
+                if outcome.get("traceback"):
+                    log(str(outcome["traceback"]))
+                row = failed_row(model_str, fit_mode, error, detectors)
+            row.update(parallel_models=use_parallel, model_workers=active_workers)
+            summary_rows.append(row)
     return summary_rows
 
 
@@ -682,14 +645,10 @@ def run_single_analysis(target_grbs=None, analysis_mode=None, result_root=None, 
         raise ValueError(f"不支持的 analysis_mode: {mode!r}")
     project_config = session.extra.get("project_config")
 
-    normalized_targets = _normalize_targets(target_grbs)
-    if normalized_targets is None:
-        if "bnname" in catalog.columns:
-            target_list = [str(v) for v in catalog["bnname"].dropna().astype(str).tolist()]
-        else:
-            target_list = [str(v) for v in catalog.index.astype(str).tolist()]
-    else:
-        target_list = normalized_targets
+    target_list = _normalize_targets(target_grbs)
+    if target_list is None:
+        names = catalog["bnname"].dropna() if "bnname" in catalog.columns else catalog.index
+        target_list = [str(v) for v in names.astype(str).tolist()]
 
     summary_rows: list[dict] = []
     models = _default_model_list(project_config, run_overrides)
@@ -707,8 +666,6 @@ def run_single_analysis(target_grbs=None, analysis_mode=None, result_root=None, 
             continue
 
         bnname = _as_text(catalog_row.get("bnname"), target)
-        if not bnname:
-            bnname = target
         grb_name_default = _as_text(catalog_row.get("gcn_name"), bnname).replace(" ", "")
         special_yaml = getattr(run_overrides, "special_yaml", None) or getattr(project_config, "special_yaml", None)
         special_burst_name = getattr(run_overrides, "special_burst_name", None) or getattr(project_config, "special_burst_name", None)
@@ -726,21 +683,16 @@ def run_single_analysis(target_grbs=None, analysis_mode=None, result_root=None, 
         try:
             t0, t1, ra, dec = _determine_time_interval_and_position(bnname, interval_frame)
         except Exception:
-            t90_start = float(catalog_row.get("t90_start", 0.0))
-            t90 = float(catalog_row.get("t90", 0.0))
+            t90_start, t90 = float(catalog_row.get("t90_start", 0.0)), float(catalog_row.get("t90", 0.0))
             t0 = 0.0 if t90_start < 0 else t90_start
             t1 = t90_start + t90
-            ra = float(catalog_row.get("ra", 0.0))
-            dec = float(catalog_row.get("dec", 0.0))
+            ra, dec = float(catalog_row.get("ra", 0.0)), float(catalog_row.get("dec", 0.0))
 
-        if run_overrides is not None and run_overrides.t0 is not None:
-            t0 = float(run_overrides.t0)
-        if run_overrides is not None and run_overrides.t1 is not None:
-            t1 = float(run_overrides.t1)
-        if run_overrides is not None and run_overrides.ra is not None:
-            ra = float(run_overrides.ra)
-        if run_overrides is not None and run_overrides.dec is not None:
-            dec = float(run_overrides.dec)
+        if run_overrides is not None:
+            t0 = float(run_overrides.t0) if run_overrides.t0 is not None else t0
+            t1 = float(run_overrides.t1) if run_overrides.t1 is not None else t1
+            ra = float(run_overrides.ra) if run_overrides.ra is not None else ra
+            dec = float(run_overrides.dec) if run_overrides.dec is not None else dec
         requested_grb_name = _configured_value(run_overrides, project_config, "grbname")
         if requested_grb_name:
             grb_name = _as_text(requested_grb_name, grb_name)
@@ -778,36 +730,24 @@ def run_single_analysis(target_grbs=None, analysis_mode=None, result_root=None, 
                 log(f"[BTI-WARNING] {bnname}: 命中 BTI {bti_intervals} ({bti_source})，但 exclude_bti=False 未剔除")
 
         result_dir, gbm_dir, lat_dir = _result_subdirs(run_root, grb_name)
-        result_dir.mkdir(parents=True, exist_ok=True)
-        gbm_dir.mkdir(parents=True, exist_ok=True)
-        lat_dir.mkdir(parents=True, exist_ok=True)
+        for directory in (result_dir, gbm_dir, lat_dir):
+            directory.mkdir(parents=True, exist_ok=True)
+        option = partial(_configured_value, run_overrides, project_config)
+        gbm_window = {key: option(key) for key in ("gbm_start", "gbm_stop", "gbm_display_pad_before_s", "gbm_display_pad_after_s")}
+        want_lc = bool(option("plot_joint_lightcurve", False))
         metadata = _build_result_metadata(
             grb_name=grb_name, bnname=bnname, analysis_mode=mode, result_dir=result_dir, t0=t0, t1=t1, ra=ra, dec=dec,
             background_interval=background_interval, active_interval=active_interval, time_segments=time_segments,
-            models=models, special_yaml=special_yaml, special_burst_name=special_burst_name, lat_three_ml_full=bool(
-                _configured_value(
-                    run_overrides, project_config, "lat_three_ml_full", session.lat_extended_three_ml_pipeline,
-                )
-            ), trigger_met=_configured_value(run_overrides, project_config, "trigger_met"), plot_joint_lightcurve=bool(
-                _configured_value(run_overrides, project_config, "plot_joint_lightcurve", False)
-            ), gbm_start=_configured_value(run_overrides, project_config, "gbm_start"),
-            gbm_stop=_configured_value(run_overrides, project_config, "gbm_stop"), gbm_display_pad_before_s=_configured_value(
-                run_overrides, project_config, "gbm_display_pad_before_s"
-            ), gbm_display_pad_after_s=_configured_value(
-                run_overrides, project_config, "gbm_display_pad_after_s"
-            ), lightcurve_include_lat=_configured_value(
-                run_overrides, project_config, "lightcurve_include_lat"
-            ), lightcurve_lat_prob_threshold=_configured_value(
-                run_overrides, project_config, "lightcurve_lat_prob_threshold"
-            ), lightcurve_nai_bands_kev=_configured_value(
-                run_overrides, project_config, "lightcurve_nai_bands_kev"
-            ), lightcurve_bgo_band_kev=_configured_value(
-                run_overrides, project_config, "lightcurve_bgo_band_kev"
-            ), lightcurve_active_interval=active_interval, lightcurve_background_intervals=[
-                part.strip() for part in background_interval.split(",") if part.strip()
-            ], parallel_models=parallel_models, model_workers=model_workers, plot_style=_configured_value(
-                run_overrides, project_config, "plot_style", None
-            ), bti_intervals=bti_intervals, bti_excluded=bti_excluded_applied, bti_notes=bti_notes,
+            models=models, special_yaml=special_yaml, special_burst_name=special_burst_name,
+            lat_three_ml_full=bool(option("lat_three_ml_full", session.lat_extended_three_ml_pipeline)),
+            trigger_met=option("trigger_met"), plot_joint_lightcurve=want_lc, **gbm_window,
+            lightcurve_include_lat=option("lightcurve_include_lat"),
+            lightcurve_lat_prob_threshold=option("lightcurve_lat_prob_threshold"),
+            lightcurve_nai_bands_kev=option("lightcurve_nai_bands_kev"), lightcurve_bgo_band_kev=option("lightcurve_bgo_band_kev"),
+            lightcurve_active_interval=active_interval,
+            lightcurve_background_intervals=[part.strip() for part in background_interval.split(",") if part.strip()],
+            parallel_models=parallel_models, model_workers=model_workers, plot_style=option("plot_style"),
+            bti_intervals=bti_intervals, bti_excluded=bti_excluded_applied, bti_notes=bti_notes,
         )
 
         source_dir = _resolve_gbm_source_dir(bnname, grb_name)
@@ -834,36 +774,25 @@ def run_single_analysis(target_grbs=None, analysis_mode=None, result_root=None, 
                 summary_rows.append({**metadata, "result_root": str(run_root), "summary_csv_name": summary_name,
                                     "analysis_status": "failed", "analysis_note": str(exc), "source_dir": source_dir})
         # 光变曲线（勾选 plot_joint_lightcurve 时在拟合完成后绘制）
-        want_lc = bool(_configured_value(run_overrides, project_config, "plot_joint_lightcurve", False,))
         if want_lc:
             try:
-                from .lightcurves import (parse_background_interval_tuple, plot_gbm_lat_lightcurve_figure)
-
                 lat_row_lc = _lookup_lat_catalog_row(bnname)
-                trigger_met_lc = _configured_value(
-                    run_overrides, project_config, "trigger_met", float(lat_row_lc.get("trigger_met", 0.0))
-                    if lat_row_lc is not None
-                    else None,
-                )
+                default_met = float(lat_row_lc.get("trigger_met", 0.0)) if lat_row_lc is not None else None
+                trigger_met_lc = option("trigger_met", default_met)
                 special_segs_lc = (
                     [{"name": s.get("tag", f"seg{i}"), "start": s["tstart"], "stop": s["tstop"]} for i, s in enumerate(time_segments, 1)]
                     if (special_cfg.get("time_segments") or bti_excluded_applied)
                     else None
                 )
                 lc_out = result_dir / f"{grb_name}_lightcurve.png"
-                gbm_start_lc = _configured_value(run_overrides, project_config, "gbm_start")
-                gbm_stop_lc = _configured_value(run_overrides, project_config, "gbm_stop")
-                gbm_pad_before = _configured_value(run_overrides, project_config, "gbm_display_pad_before_s")
-                gbm_pad_after = _configured_value(run_overrides, project_config, "gbm_display_pad_after_s")
-                include_lat_lc = bool(getattr(run_overrides, "lightcurve_include_lat", None) if run_overrides is not None and getattr(run_overrides, "lightcurve_include_lat", None) is not None else getattr(project_config, "lightcurve_include_lat", None) if project_config is not None and getattr(project_config, "lightcurve_include_lat", None) is not None else True)
-                lat_prob_threshold_lc = float(getattr(run_overrides, "lightcurve_lat_prob_threshold", None) if run_overrides is not None and getattr(run_overrides, "lightcurve_lat_prob_threshold", None) is not None else getattr(project_config, "lightcurve_lat_prob_threshold", None) if project_config is not None and getattr(project_config, "lightcurve_lat_prob_threshold", None) is not None else 0.9)
-                nai_bands_lc = getattr(run_overrides, "lightcurve_nai_bands_kev", None) if run_overrides is not None and getattr(run_overrides, "lightcurve_nai_bands_kev", None) is not None else getattr(project_config, "lightcurve_nai_bands_kev", None) if project_config is not None and getattr(project_config, "lightcurve_nai_bands_kev", None) is not None else ((8.0, 50.0), (50.0, 300.0))
-                bgo_band_lc = getattr(run_overrides, "lightcurve_bgo_band_kev", None) if run_overrides is not None and getattr(run_overrides, "lightcurve_bgo_band_kev", None) is not None else getattr(project_config, "lightcurve_bgo_band_kev", None) if project_config is not None and getattr(project_config, "lightcurve_bgo_band_kev", None) is not None else (300.0, 38000.0)
+                include_lat_lc = bool(option("lightcurve_include_lat", True))
+                lat_prob_threshold_lc = float(option("lightcurve_lat_prob_threshold", 0.9))
+                nai_bands_lc = option("lightcurve_nai_bands_kev", ((8.0, 50.0), (50.0, 300.0)))
+                bgo_band_lc = option("lightcurve_bgo_band_kev", (300.0, 38000.0))
                 lc_out = run_joint_lightcurve(
                     bnname=bnname, grb_name=grb_name, result_dir=result_dir, lat_dir=lat_dir, trigger_met=trigger_met_lc,
                     data_dir=session.data_dir, active_interval=active_interval or "0-100",
-                    background_interval=background_interval, fixed_num_time_bins=fixed_num_time_bins, gbm_start=gbm_start_lc,
-                    gbm_stop=gbm_stop_lc, gbm_display_pad_before_s=gbm_pad_before, gbm_display_pad_after_s=gbm_pad_after,
+                    background_interval=background_interval, fixed_num_time_bins=fixed_num_time_bins, **gbm_window,
                     plot_joint_lightcurve=want_lc, include_lat=include_lat_lc, lat_prob_threshold=lat_prob_threshold_lc,
                     nai_bands_kev=tuple(tuple(map(float, b)) for b in nai_bands_lc),
                     bgo_band_kev=(float(bgo_band_lc[0]), float(bgo_band_lc[1])), special_time_segments=special_segs_lc,
@@ -902,6 +831,10 @@ def run_single_analysis(target_grbs=None, analysis_mode=None, result_root=None, 
     return df_summary
 
 
+def _config_property(name: str) -> property:
+    return property(lambda self: getattr(self.config, name), lambda self, value: setattr(self.config, name, value))
+
+
 class GRBProject:
     def __init__(self, config: Optional[GRBProjectConfig] = None, **config_fields: object) -> None:
         self.config = config or GRBProjectConfig()
@@ -910,53 +843,10 @@ class GRBProject:
                 raise TypeError(f"GRBProjectConfig 无字段 {key!r}")
             setattr(self.config, key, val)
 
-    @property
-    def bnname(self) -> Optional[str]:
-        return self.config.bnname
-
-    @bnname.setter
-    def bnname(self, value: Optional[str]) -> None:
-        self.config.bnname = value
-
-    @property
-    def grbname(self) -> Optional[str]:
-        return self.config.grbname
-
-    @grbname.setter
-    def grbname(self, value: Optional[str]) -> None:
-        self.config.grbname = value
-
-    @property
-    def t0(self) -> Optional[float]:
-        return self.config.t0
-
-    @t0.setter
-    def t0(self, value: Optional[float]) -> None:
-        self.config.t0 = value
-
-    @property
-    def t1(self) -> Optional[float]:
-        return self.config.t1
-
-    @t1.setter
-    def t1(self, value: Optional[float]) -> None:
-        self.config.t1 = value
-
-    @property
-    def ra(self) -> Optional[float]:
-        return self.config.ra
-
-    @ra.setter
-    def ra(self, value: Optional[float]) -> None:
-        self.config.ra = value
-
-    @property
-    def dec(self) -> Optional[float]:
-        return self.config.dec
-
-    @dec.setter
-    def dec(self, value: Optional[float]) -> None:
-        self.config.dec = value
+    bnname = _config_property("bnname")
+    grbname = _config_property("grbname")
+    t0, t1 = _config_property("t0"), _config_property("t1")
+    ra, dec = _config_property("ra"), _config_property("dec")
 
     def run(self, target_grbs: Optional[Sequence[str]] = None, analysis_mode: Optional[str] = None,
             result_root: Optional[str] = None, summary_csv_name: Optional[str] = None, session_log: bool = False,

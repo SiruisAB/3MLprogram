@@ -141,8 +141,7 @@ def _build_lat_gcn_t95_segments(t0_core: float, t1_core: float, t95: float) -> L
     Otherwise, fall back to the full interval so callers still get a valid
     analysis window.
     """
-    t0_core = float(t0_core)
-    t1_core = float(t1_core)
+    t0_core, t1_core = float(t0_core), float(t1_core)
     t95 = float(t95)
 
     if t1_core < t0_core:
@@ -170,8 +169,7 @@ def resolve_active_interval_from_special_and_catalog(
 
     if special_time_segments:
         try:
-            t0 = float(special_time_segments[0]["tstart"])
-            t1 = float(special_time_segments[-1]["tstop"])
+            t0, t1 = float(special_time_segments[0]["tstart"]), float(special_time_segments[-1]["tstop"])
             if np.isfinite(t0) and np.isfinite(t1) and t1 > t0:
                 return f"{t0:g}-{t1:g}"
         except Exception:
@@ -179,8 +177,7 @@ def resolve_active_interval_from_special_and_catalog(
 
     if catalog_row is not None:
         try:
-            t0 = float(catalog_row["t90_start"])
-            t1 = float(catalog_row["t90_start"]) + float(catalog_row["t90"])
+            t0, t1 = float(catalog_row["t90_start"]), float(catalog_row["t90_start"]) + float(catalog_row["t90"])
             if np.isfinite(t0) and np.isfinite(t1) and t1 > t0:
                 if t0 < 0:
                     t0 = 0.0
@@ -195,8 +192,6 @@ def _normalize_background_interval(value: str | Sequence[str]) -> tuple[str, ...
     if isinstance(value, (list, tuple)):
         return tuple(str(part).strip() for part in value if str(part).strip())
     text = str(value).strip()
-    if not text:
-        return ()
     return tuple(part.strip() for part in text.split(",") if part.strip())
 
 
@@ -228,8 +223,7 @@ def _build_cspec_background(det: str, cspec: str, rsp: str, background_parts: Se
 def _build_gbm_plugin_for_detector(det: str, grb_dir: str, background_interval: str | Sequence[str], bin_start: float,
                                    bin_end: float, source_interval: str, time_series: Dict[str, TimeSeriesBuilder],
                                    output_dir: Optional[str] = None, file_tag: Optional[str] = None) -> Optional[OGIPLike]:
-    tte = ""
-    cspec = ""
+    tte, cspec = "", ""
     # 同一探测器常有多份响应矩阵：较新的 .rsp2 与早期的 .rsp，各自还有多个
     # vNN 版本，时间覆盖范围并不相同。默认仍优先 .rsp2（时间相关响应，精度
     # 更好），但当它盖不住源区间时 threeML 会抛 IntervalOfInterestNotCovered
@@ -400,8 +394,7 @@ def apply_effective_area_correction(plugins: Sequence[object], detectors: Sequen
 
     def _net_counts(plugin) -> float:
         try:
-            obs = getattr(plugin, "observed_counts", None)
-            bkg = getattr(plugin, "background_counts", None)
+            obs, bkg = getattr(plugin, "observed_counts", None), getattr(plugin, "background_counts", None)
             if obs is not None and bkg is not None:
                 return float(sum(obs) - sum(bkg))
             if obs is not None:

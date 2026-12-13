@@ -90,10 +90,8 @@ CORNER_TICK_SIZE = REFERENCE_TICK_SIZE
 CORNER_TITLE_SIZE = 0.85 * REFERENCE_LEGEND_SIZE
 
 AXES_LINEWIDTH = 0.8
-MAJOR_TICK_WIDTH = 0.8
-MINOR_TICK_WIDTH = 0.6
-MAJOR_TICK_LENGTH = 3.5
-MINOR_TICK_LENGTH = 2.0
+MAJOR_TICK_WIDTH, MINOR_TICK_WIDTH = 0.8, 0.6
+MAJOR_TICK_LENGTH, MINOR_TICK_LENGTH = 3.5, 2.0
 RASTER_DPI = 300
 
 
@@ -152,11 +150,9 @@ def _combined_fit_data_legend(ax):
             order.append(name)
         grouped[name][kind] = handle
 
-    combined_handles = []
-    combined_labels = []
+    combined_handles, combined_labels = [], []
     for name in order:
-        fit_handle = grouped[name].get("fit")
-        data_handle = grouped[name].get("data")
+        fit_handle, data_handle = grouped[name].get("fit"), grouped[name].get("data")
         if fit_handle is not None and data_handle is not None:
             combined_handles.append((fit_handle, data_handle))
         else:

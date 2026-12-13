@@ -25,9 +25,7 @@ def _json_value(value: Any) -> Any:
         return _json_value(value.tolist())
     if isinstance(value, (list, tuple)):
         return [_json_value(item) for item in value]
-    if isinstance(value, dict):
-        return {str(key): _json_value(item) for key, item in value.items()}
-    return str(value)
+    return {str(key): _json_value(item) for (key, item) in value.items()} if isinstance(value, dict) else str(value)
 
 
 def _safe_name(value: str) -> str:
@@ -128,11 +126,10 @@ def _posterior_curve_quantiles(results, model, shape, components, energies: np.n
     return quantiles, count
 
 
-def export_spectral_reproducibility_bundle(
-    analysis, *, result_dir: str | Path, grb_name: str, bnname: str, model_name: str, bin_start: float, bin_end: float,
-    analysis_mode: str, detector_names: Iterable[str] = (), energy_points: int = DEFAULT_ENERGY_POINTS,
-    posterior_curves: int = DEFAULT_POSTERIOR_CURVES,
-) -> Path:
+def export_spectral_reproducibility_bundle(analysis, *, result_dir: str | Path, grb_name: str, bnname: str, model_name: str,
+                                           bin_start: float, bin_end: float, analysis_mode: str,
+                                           detector_names: Iterable[str] = (), energy_points: int = DEFAULT_ENERGY_POINTS,
+                                           posterior_curves: int = DEFAULT_POSTERIOR_CURVES) -> Path:
     """Save exact model curves, posterior samples, and fit metadata."""
     output = Path(result_dir) / "reproducibility" / _time_tag(bin_start, bin_end)
     output.mkdir(parents=True, exist_ok=True)
@@ -147,9 +144,8 @@ def export_spectral_reproducibility_bundle(
 
     parameter_names = list(getattr(model, "free_parameters", {}).keys())
     sample_count = _save_posterior_samples(results, output / "posterior_samples.npz", parameter_names)
-    quantiles, curve_count = _posterior_curve_quantiles(
-        results, model, shape, components, energies, max_curves=posterior_curves,
-    )
+    quantiles, curve_count = _posterior_curve_quantiles(results, model, shape, components, energies,
+                                                        max_curves=posterior_curves)
 
     columns = [energies]
     headers = ["energy_keV"]
@@ -265,25 +261,20 @@ def redraw_counts_figure_data(source_json: str | Path, output_path: str | Path, 
     fig, (count_ax, residual_ax) = plt.subplots(2, 1, sharex=True, figsize=DIAGNOSTIC_PANEL_FIGSIZE,
           gridspec_kw={"height_ratios": (2.0, 1.0)})
     count_payload, residual_payload = axes_payload[:2]
-    count_lines = count_payload["lines"]
-    count_collections = count_payload["collections"]
-    residual_lines = residual_payload["lines"]
-    residual_collections = residual_payload["collections"]
+    count_lines, count_collections = count_payload["lines"], count_payload["collections"]
+    residual_lines, residual_collections = residual_payload["lines"], residual_payload["collections"]
     plotted_x: list[np.ndarray] = []
     plotted_y: list[np.ndarray] = []
 
     dataset_count = min(len(count_lines) // 2, len(count_collections) // 2)
     for dataset_index in range(dataset_count):
-        data_line = count_lines[2 * dataset_index]
-        model_line = count_lines[2 * dataset_index + 1]
+        data_line, model_line = count_lines[2 * dataset_index], count_lines[2 * dataset_index + 1]
         name = str(model_line["label"]).removesuffix(" Model")
         color = _saved_color(model_line["color"])
-        model_x = np.asarray(model_line["x"], dtype=float)
-        model_y = np.asarray(model_line["y"], dtype=float)
+        model_x, model_y = np.asarray(model_line["x"], dtype=float), np.asarray(model_line["y"], dtype=float)
         count_ax.plot(model_x, model_y, color=color, linewidth=1.0, label=f"{name} Model")
 
-        data_x = np.asarray(data_line["x"], dtype=float)
-        data_y = np.asarray(data_line["y"], dtype=float)
+        data_x, data_y = np.asarray(data_line["x"], dtype=float), np.asarray(data_line["y"], dtype=float)
         limit = len(data_x) if name.upper() == "LAT" else int(max_gbm_points)
         indices = _display_indices(data_x, data_y, limit)
         xerr = _segment_errors(count_collections[2 * dataset_index]["segments"], data_x, 0)[:, indices]
@@ -295,8 +286,7 @@ def redraw_counts_figure_data(source_json: str | Path, output_path: str | Path, 
         plotted_y.extend((model_y, data_y[indices]))
 
         residual_line = residual_lines[2 * dataset_index + 1]
-        residual_x = np.asarray(residual_line["x"], dtype=float)
-        residual_y = np.asarray(residual_line["y"], dtype=float)
+        residual_x, residual_y = np.asarray(residual_line["x"], dtype=float), np.asarray(residual_line["y"], dtype=float)
         residual_indices = _display_indices(residual_x, residual_y, limit)
         residual_yerr = _segment_errors(residual_collections[dataset_index]["segments"], residual_y, 1)[:, residual_indices]
         residual_ax.errorbar(residual_x[residual_indices], residual_y[residual_indices], yerr=residual_yerr, fmt="o",

@@ -136,9 +136,7 @@ def _gll_basename_for_extended_lat_copy(fname: str, bn_name: str) -> str | None:
         return None
     if "ev00" in low:
         return f"gll_ft1_tr_{bn_name}_v00.fit"
-    if "sc00" in low:
-        return f"gll_ft2_tr_{bn_name}_v00.fit"
-    return None
+    return f'gll_ft2_tr_{bn_name}_v00.fit' if 'sc00' in low else None
 
 
 def copy_extended_lat_to_bn_dir(grb_name: str, dest_bn_dir: str, extended_root: str | None = None) -> bool:
