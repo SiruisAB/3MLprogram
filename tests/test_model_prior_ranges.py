@@ -112,9 +112,9 @@ def _assert_energy_parameter(parameter, lower, upper):
 def test_gbm_models_use_gbm_detector_energy_range(monkeypatch):
     module = _load_modelbuild(monkeypatch)
 
-    _assert_energy_parameter(module.build_model("band", analysis_mode="gbm").xp, 8.0, 40000.0)
-    _assert_energy_parameter(module.build_model("comp", analysis_mode="gbm").xc, 8.0, 40000.0)
-    _assert_energy_parameter(module.build_model("blackbody", analysis_mode="gbm").kT, 8.0, 40000.0)
+    _assert_energy_parameter(module.build_model("band", analysis_mode="gbm").xp, 8.0, 30000.0)
+    _assert_energy_parameter(module.build_model("comp", analysis_mode="gbm").xc, 8.0, 30000.0)
+    _assert_energy_parameter(module.build_model("blackbody", analysis_mode="gbm").kT, 2.0, 1000.0)
 
 
 def test_joint_models_expand_energy_range_to_lat(monkeypatch):
@@ -134,11 +134,11 @@ def test_thermal_temperatures_do_not_follow_lat_expansion(monkeypatch):
 
     # 单模型黑体：直接取参数验证
     _assert_energy_parameter(
-        module.build_model("blackbody", analysis_mode="gbm+lat").kT, 8.0, 4.0e4
+        module.build_model("blackbody", analysis_mode="gbm+lat").kT, 2.0, 1.0e3
     )
     # 无论哪种模式，热成分温度都封顶在 GBM 波段
     _assert_energy_parameter(
-        module.build_model("blackbody", analysis_mode="gbm").kT, 8.0, 4.0e4
+        module.build_model("blackbody", analysis_mode="gbm").kT, 2.0, 1.0e3
     )
     # 复合模型（band+bb / band+mbb 等）在本文件的桩里被摊平为元组，
     # 属性不可达，其温度站点由下面的源码字符串测试逐处覆盖。
@@ -208,6 +208,23 @@ def _iter_shapes(built):
             yield from _iter_shapes(item)
     else:
         yield built
+
+
+def test_band_bb_peak_energy_uses_narrower_prior(monkeypatch):
+    module = _load_modelbuild(monkeypatch)
+    band, _bb = tuple(_iter_shapes(module.build_model("band+bb", analysis_mode="gbm")))
+
+    _assert_energy_parameter(band.xp, 100.0, 2.0e3)
+    _assert_energy_parameter(_bb.kT, 2.0, 1.0e3)
+    assert band.alpha.min_value == -1.5
+    assert band.alpha.max_value == 1.0
+    assert band.beta.min_value == -5.0
+    assert band.beta.max_value == -1.6
+    assert band.alpha.prior.mu == -1.0
+    assert band.alpha.prior.sigma == 0.5
+    assert band.beta.prior.mu == -2.0
+    assert band.beta.prior.sigma == 0.5
+    assert band.alpha.min_value > band.beta.max_value
 
 
 def test_truncated_gaussian_priors_contain_their_own_centre(monkeypatch):

@@ -2,25 +2,26 @@
 # 模型定义
 # ==========================
 from astromodels import (
-    Band,
-    DoubleSmoothlyBrokenPowerlaw,
-    Blackbody,
-    Cutoff_powerlaw,
+    Band as _AstroBand,
+    DoubleSmoothlyBrokenPowerlaw as _Astro2SBPL,
+    Blackbody as _AstroBlackbody,
+    Cutoff_powerlaw as _AstroCPL,
     Function1D,
     FunctionMeta,
     Log_uniform_prior,
     Model,
-    NonDissipativePhotosphere,
+    NonDissipativePhotosphere as _AstroNDP,
     PointSource,
     Powerlaw,
     Uniform_prior,
 )
 import astropy.units as astropy_units
+import os
 import numpy as np
 from scipy.integrate import quad
 from threeML import *
 
-GBM_ENERGY_BOUNDS_KEV = (8.0, 4.0e4)
+GBM_ENERGY_BOUNDS_KEV = (8.0, 3.0e4)
 GBM_LAT_ENERGY_BOUNDS_KEV = (8.0, 1.0e8)
 # 热成分温度的独立先验边界（keV）。
 #
@@ -30,9 +31,210 @@ GBM_LAT_ENERGY_BOUNDS_KEV = (8.0, 1.0e8)
 #
 # 下界取 2 keV：kT = 2 keV 的黑体峰值在 2.82*kT ≈ 5.6 keV，已落到 8 keV
 # 能段下界之下，再软就只剩瑞利-金斯尾，与 Band 低能斜率完全退化。
-# 上限仍封顶在 GBM 波段上限（4e4 keV），理由见 _thermal_bounds_for_mode。
+# 上限设为 1 MeV：对应黑体能量谱峰值 E_peak ≈ 2.82 kT，即约 2.8 MeV，
+# 仍处在 GBM 能段内；温度不是探测器能段边界，显式收窄可减少高温退化尾部。
 THERMAL_TEMPERATURE_MIN_KEV = 2.0
-THERMAL_TEMPERATURE_MAX_KEV = 4.0e4
+THERMAL_TEMPERATURE_MAX_KEV = float(os.environ.get("GRB_THERMAL_MAX_KEV", "1.0e3"))
+
+# Informative Band shape priors used for the Band and Band+BB comparison.
+BAND_ALPHA_PRIOR_MU = -1.0
+BAND_ALPHA_PRIOR_SIGMA = 0.5
+BAND_BETA_PRIOR_MU = -2.0
+BAND_BETA_PRIOR_SIGMA = 0.5
+BAND_SHAPE_PRIOR_KIND = os.environ.get("GRB_BAND_SHAPE_PRIOR", "gaussian").strip().lower()
+
+# Literature-informed ranges for nonthermal shape parameters.
+# CPL cutoff: Yu et al. 2019 (arXiv:1905.02340), Burgess et al. 2020
+# (arXiv:2002.06408), and Ahlgren et al. 2019 (arXiv:1906.01318) use
+# E_c = 1-10^4 keV; the latter two also use 10-10^4 keV.
+CPL_CUTOFF_PRIOR_BOUNDS_KEV = (10.0, 1.0e4)
+# NDP characteristic energy: Burgess et al. 2020 (arXiv:2003.06223) uses
+# logU(0.1, 500) keV for the non-dissipative photosphere.
+NDP_EC_PRIOR_BOUNDS_KEV = (0.1, 500.0)
+# 2SBPL peak energy: Ravasio et al. 2018/2019 find E_peak ~ 0.5-6 MeV
+# in GRB 160625B and a population centered at hundreds of keV.
+DOUBLE_BREAK_PEAK_PRIOR_BOUNDS_KEV = (100.0, 1.0e4)
+# Power-law photon index: common GRB priors are bounded to [-5, 1],
+# with a weakly informative center near -2.
+PL_INDEX_PRIOR_BOUNDS = (-5.0, 1.0)
+PL_INDEX_PRIOR_MU = -2.0
+PL_INDEX_PRIOR_SIGMA = 1.0
+# Band peak energy used consistently in Band-containing models.
+BAND_PEAK_PRIOR_BOUNDS_KEV = (100.0, 2.0e3)
+
+# The normalizations of Band/CPL/PL are already differential fluxes at their
+# fixed 100 keV pivot.  BB and NDP use a different native normalization, so in
+# the new analysis they are reparameterized to the same quantity.  The switch
+# keeps historical result directories reproducible.
+REFERENCE_ENERGY_KEV = 100.0
+REFERENCE_FLUX_PRIOR_LOWER = 1.0e-8
+REFERENCE_FLUX_PRIOR_UPPER = 1.0e1
+REFERENCE_FLUX_PRIOR_ENABLED = os.environ.get("GRB_REFERENCE_FLUX_PRIOR", "0") == "1"
+
+
+def _set_reference_flux_prior(parameter):
+    if REFERENCE_FLUX_PRIOR_ENABLED:
+        parameter.min_value = REFERENCE_FLUX_PRIOR_LOWER
+        parameter.max_value = REFERENCE_FLUX_PRIOR_UPPER
+        parameter.prior = Log_uniform_prior(
+            lower_bound=REFERENCE_FLUX_PRIOR_LOWER,
+            upper_bound=REFERENCE_FLUX_PRIOR_UPPER,
+        )
+
+
+def _set_official_band_shape_priors(alpha, beta):
+    if REFERENCE_FLUX_PRIOR_ENABLED:
+        # Default is the informative truncated-Gaussian prior.  The controlled
+        # comparison can select the historical uniform prior with
+        # GRB_BAND_SHAPE_PRIOR=uniform while keeping every other setting fixed.
+        if BAND_SHAPE_PRIOR_KIND == "uniform":
+            if alpha is not None:
+                alpha.min_value, alpha.max_value = -1.5, 1.0
+                alpha.prior = Uniform_prior(lower_bound=-1.5, upper_bound=1.0)
+            if beta is not None:
+                beta.min_value, beta.max_value = -5.0, -1.6
+                beta.prior = Uniform_prior(lower_bound=-5.0, upper_bound=-1.6)
+        else:
+            # Informative truncated-Gaussian shape priors.  The disjoint
+            # supports still guarantee alpha > beta.
+            if alpha is not None:
+                alpha.min_value, alpha.max_value = -1.5, 1.0
+                alpha.prior = Truncated_gaussian(
+                    lower_bound=-1.5,
+                    upper_bound=1.0,
+                    mu=BAND_ALPHA_PRIOR_MU,
+                    sigma=BAND_ALPHA_PRIOR_SIGMA,
+                )
+            if beta is not None:
+                beta.min_value, beta.max_value = -5.0, -1.6
+                beta.prior = Truncated_gaussian(
+                    lower_bound=-5.0,
+                    upper_bound=-1.6,
+                    mu=BAND_BETA_PRIOR_MU,
+                    sigma=BAND_BETA_PRIOR_SIGMA,
+                )
+
+class Blackbody(_AstroBlackbody):
+    __doc__ = _AstroBlackbody.__doc__
+
+    def _set_units(self, x_unit, y_unit):
+        return _AstroBlackbody._set_units(self, x_unit, y_unit)
+
+    def evaluate(self, x, K, kT):
+        if not REFERENCE_FLUX_PRIOR_ENABLED:
+            return super().evaluate(x, K, kT)
+        if isinstance(x, astropy_units.Quantity):
+            x_value = x.value
+            kT_value = kT.value
+            K_value = K.value
+            unit = self.y_unit
+        else:
+            x_value = x
+            kT_value = kT
+            K_value = K
+            unit = 1.0
+        shape = super().evaluate(x_value, 1.0, kT_value)
+        pivot_shape = super().evaluate(REFERENCE_ENERGY_KEV, 1.0, kT_value)
+        return K_value * shape / pivot_shape * unit
+
+
+class Band(_AstroBand):
+    __doc__ = _AstroBand.__doc__
+
+    def _set_units(self, x_unit, y_unit):
+        return _AstroBand._set_units(self, x_unit, y_unit)
+
+    def evaluate(self, x, K, alpha, xp, beta, piv):
+        if not REFERENCE_FLUX_PRIOR_ENABLED:
+            return super().evaluate(x, K, alpha, xp, beta, piv)
+        scalar_input = np.ndim(x) == 0
+        if isinstance(x, astropy_units.Quantity):
+            x, alpha, xp, beta, piv, K = x.value, alpha.value, xp.value, beta.value, piv.value, K.value
+            unit = self.y_unit
+        else:
+            unit = 1.0
+        x_eval = np.asarray(x, dtype=float) if scalar_input else x
+        shape = super().evaluate(x_eval, 1.0, alpha, xp, beta, piv)
+        pivot_shape = super().evaluate(np.asarray([REFERENCE_ENERGY_KEV]), 1.0, alpha, xp, beta, piv)[0]
+        out = K * shape / pivot_shape * unit
+        return out[0] if scalar_input else out
+
+
+class Cutoff_powerlaw(_AstroCPL):
+    __doc__ = _AstroCPL.__doc__
+
+    def _set_units(self, x_unit, y_unit):
+        return _AstroCPL._set_units(self, x_unit, y_unit)
+
+    def evaluate(self, x, K, piv, index, xc):
+        if not REFERENCE_FLUX_PRIOR_ENABLED:
+            return super().evaluate(x, K, piv, index, xc)
+        scalar_input = np.ndim(x) == 0
+        if isinstance(x, astropy_units.Quantity):
+            x, K, piv, index, xc = x.value, K.value, piv.value, index.value, xc.value
+            unit = self.y_unit
+        else:
+            unit = 1.0
+        x_eval = np.asarray(x, dtype=float) if scalar_input else x
+        shape = super().evaluate(x_eval, 1.0, piv, index, xc)
+        pivot_shape = super().evaluate(np.asarray([REFERENCE_ENERGY_KEV]), 1.0, piv, index, xc)[0]
+        out = K * shape / pivot_shape * unit
+        return out[0] if scalar_input else out
+
+
+class NonDissipativePhotosphere(_AstroNDP):
+    __doc__ = _AstroNDP.__doc__
+
+    def _set_units(self, x_unit, y_unit):
+        return _AstroNDP._set_units(self, x_unit, y_unit)
+
+    def evaluate(self, x, K, ec, piv):
+        if not REFERENCE_FLUX_PRIOR_ENABLED:
+            return super().evaluate(x, K, ec, piv)
+        if isinstance(x, astropy_units.Quantity):
+            x_value = x.value
+            ec_value = ec.value
+            piv_value = piv.value
+            K_value = K.value
+            unit = self.y_unit
+        else:
+            x_value = x
+            ec_value = ec
+            piv_value = piv
+            K_value = K
+            unit = 1.0
+        scalar_input = np.ndim(x_value) == 0
+        x_eval = np.asarray(x_value, dtype=float) if scalar_input else x_value
+        shape = super().evaluate(x_eval, 1.0, ec_value, piv_value)
+        pivot_shape = super().evaluate(np.asarray([REFERENCE_ENERGY_KEV]), 1.0, ec_value, piv_value)[0]
+        out = K_value * shape / pivot_shape * unit
+        return out[0] if scalar_input else out
+
+
+class DoubleSmoothlyBrokenPowerlaw(_Astro2SBPL):
+    __doc__ = _Astro2SBPL.__doc__
+
+    def _set_units(self, x_unit, y_unit):
+        return _Astro2SBPL._set_units(self, x_unit, y_unit)
+
+    def evaluate(self, x, K, alpha1, xb, n1, alpha2, xp, n2, beta, piv):
+        if not REFERENCE_FLUX_PRIOR_ENABLED:
+            return super().evaluate(x, K, alpha1, xb, n1, alpha2, xp, n2, beta, piv)
+        if isinstance(x, astropy_units.Quantity):
+            x_value, unit = x.value, self.y_unit
+            values = [p.value if isinstance(p, astropy_units.Quantity) else p
+                      for p in (alpha1, xb, n1, alpha2, xp, n2, beta, piv)]
+            K_value = K.value
+        else:
+            x_value, unit = x, 1.0
+            values = [alpha1, xb, n1, alpha2, xp, n2, beta, piv]
+            K_value = K
+        scalar_input = np.ndim(x_value) == 0
+        x_eval = np.asarray(x_value, dtype=float) if scalar_input else x_value
+        shape = super().evaluate(x_eval, 1.0, *values)
+        pivot_shape = super().evaluate(np.asarray([REFERENCE_ENERGY_KEV]), 1.0, *values)[0]
+        out = K_value * shape / pivot_shape * unit
+        return out[0] if scalar_input else out
 
 
 def _energy_bounds_for_mode(analysis_mode):
@@ -51,8 +253,8 @@ def _thermal_bounds_for_mode(analysis_mode):
     实测 band+bb 曾因此在单个 bin 上满核空转 3.5 小时仍未收敛，而同暴
     同 bin 的 band 只要 2 分钟。
 
-    下界取 THERMAL_TEMPERATURE_MIN_KEV（2 keV），不再借用探测器能段
-    下界——两者的物理含义不同，详见该常量处的注释。
+    温度边界与探测器边界分开设置：当前默认 kT 为 2–1000 keV，
+    具体动机见温度常量处的注释。
     """
     return (THERMAL_TEMPERATURE_MIN_KEV, THERMAL_TEMPERATURE_MAX_KEV)
 
@@ -69,6 +271,18 @@ def _set_energy_prior(parameter, bounds):
     parameter.min_value = lower
     parameter.max_value = upper
     parameter.prior = Log_uniform_prior(lower_bound=lower, upper_bound=upper)
+
+
+def _set_pl_index_prior(parameter):
+    lower, upper = PL_INDEX_PRIOR_BOUNDS
+    parameter.min_value = lower
+    parameter.max_value = upper
+    parameter.prior = Truncated_gaussian(
+        lower_bound=lower,
+        upper_bound=upper,
+        mu=PL_INDEX_PRIOR_MU,
+        sigma=PL_INDEX_PRIOR_SIGMA,
+    )
 
 
 class MultiColorBlackBody(Function1D, metaclass=FunctionMeta):
@@ -147,7 +361,7 @@ class MultiColorBlackBody(Function1D, metaclass=FunctionMeta):
         else:
             slope_term = exponent_ / (np.power(ratio_, exponent_) - 1.0)
 
-        prefactor = (const * K_ * slope_term) / np.power(kT_min_, 2)
+        prefactor = (const * slope_term) / np.power(kT_min_, 2)
 
         # Define the integrand for I(E)
         # x_int = E / kT
@@ -173,7 +387,11 @@ class MultiColorBlackBody(Function1D, metaclass=FunctionMeta):
         else:
             i_e = compute_I(x_)
 
-        return prefactor * i_e * unit_
+        shape = prefactor * i_e
+        if REFERENCE_FLUX_PRIOR_ENABLED:
+            pivot_shape = prefactor * compute_I(REFERENCE_ENERGY_KEV)
+            return K_ * shape / pivot_shape * unit_
+        return K_ * shape * unit_
 
 
 def build_model(mstr, parameters=None, analysis_mode="gbm"):
@@ -187,7 +405,7 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         'comp+pl'
 
     能量量纲参数的先验和硬边界按实际拟合模式设置：
-        GBM: 8-40000 keV
+        GBM: 8-30000 keV
         GBM+LAT: 8-1e8 keV
     """
     energy_bounds = _energy_bounds_for_mode(analysis_mode)
@@ -196,18 +414,27 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
     if mstr == "band":
         m = Band(piv=1E2)
         parameters = [1E-4,-1.0,500.0,-2.0]
-        # m.piv.free = True
-        # m.piv = 1E2
+        # Keep the Band-only comparison on exactly the same Band prior as
+        # band+bb: truncated Gaussians for alpha/beta and xp log-U(100, 2000) keV.
         m.K.prior = Log_uniform_prior(lower_bound=parameters[0]*1E-3, upper_bound=1E1)
-        m.alpha.prior = Uniform_prior(lower_bound=-2.0, upper_bound=2.0)
-        m.beta.prior = Uniform_prior(lower_bound=-5.0, upper_bound=-1.6)
-        # m.piv.prior = Uniform_prior(lower_bound=1, upper_bound=1e6)
+        m.alpha.prior = Truncated_gaussian(
+            lower_bound=-1.5,
+            upper_bound=1.0,
+            mu=BAND_ALPHA_PRIOR_MU,
+            sigma=BAND_ALPHA_PRIOR_SIGMA,
+        )
+        m.beta.prior = Truncated_gaussian(
+            lower_bound=-5.0,
+            upper_bound=-1.6,
+            mu=BAND_BETA_PRIOR_MU,
+            sigma=BAND_BETA_PRIOR_SIGMA,
+        )
 
         m.K, m.alpha, m.xp, m.beta = parameters[0], parameters[1], parameters[2], parameters[3]
-        # 设置参数边界以避免采样问题
-        m.alpha.min_value, m.alpha.max_value = -2.0, 2.0
+        m.K.min_value, m.K.max_value = 1e-7, 1e1
+        m.alpha.min_value, m.alpha.max_value = -1.5, 1.0
         m.beta.min_value, m.beta.max_value = -5.0, -1.6
-        _set_energy_prior(m.xp, energy_bounds)
+        _set_energy_prior(m.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
 
     elif mstr == "band_wide":
         # 与 "band" 同一个 Band 函数，只放宽 alpha/beta 的先验和硬边界。
@@ -241,7 +468,7 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         m.K, m.alpha, m.xp, m.beta = parameters[0], parameters[1], parameters[2], parameters[3]
         m.alpha.min_value, m.alpha.max_value = -2.0, 2.0
         m.beta.min_value, m.beta.max_value = -10.0, -1.2
-        _set_energy_prior(m.xp, energy_bounds)
+        _set_energy_prior(m.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
 
     elif mstr == "comp":
         m = Cutoff_powerlaw(piv=1E2)
@@ -252,7 +479,7 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         # 设置参数边界以避免采样问题
         m.index.min_value, m.index.max_value = -2.5, 0.0
         m.K.min_value, m.K.max_value = 1e-12, 1e6
-        _set_energy_prior(m.xc, energy_bounds)
+        _set_energy_prior(m.xc, CPL_CUTOFF_PRIOR_BOUNDS_KEV)
 
     elif mstr == "blackbody" or mstr == 'bb':
         
@@ -269,7 +496,7 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         parameters = [1E-4, 200.0]
         m.K.prior = Log_uniform_prior(lower_bound=1E-9, upper_bound=1E1)
         m.K, m.ec = parameters[0], parameters[1]
-        _set_energy_prior(m.ec, energy_bounds)
+        _set_energy_prior(m.ec, NDP_EC_PRIOR_BOUNDS_KEV)
 
     elif mstr == "pl":
         m = Powerlaw(piv=1E2)             #Powerlaw()
@@ -311,19 +538,32 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
 
         # band.piv.free = True
         band.K.prior = Log_uniform_prior(lower_bound=1e-7, upper_bound=1E1)
-        band.alpha.prior = Uniform_prior(lower_bound=-2.0, upper_bound=2.0)
-        band.beta.prior =  Uniform_prior(lower_bound=-5.0, upper_bound=-1.6)
+        # Informative truncated-Gaussian shape priors; disjoint supports
+        # guarantee alpha > beta.
+        band.alpha.prior = Truncated_gaussian(
+            lower_bound=-1.5,
+            upper_bound=1.0,
+            mu=BAND_ALPHA_PRIOR_MU,
+            sigma=BAND_ALPHA_PRIOR_SIGMA,
+        )
+        band.beta.prior = Truncated_gaussian(
+            lower_bound=-5.0,
+            upper_bound=-1.6,
+            mu=BAND_BETA_PRIOR_MU,
+            sigma=BAND_BETA_PRIOR_SIGMA,
+        )
         # band.piv.prior = Uniform_prior(lower_bound=1, upper_bound=1e8)
         # 必须显式设 min/max：给参数赋 .prior 不会同步更新取值边界，
         # 新先验放宽后（beta 到 -5、K 到 1e-7）若不设，采样器会撞
         # astromodels 的 SettingOutOfBounds。
         band.K.min_value, band.K.max_value = 1e-7, 1E1
-        band.alpha.min_value, band.alpha.max_value = -2.0, 2.0
+        band.alpha.min_value, band.alpha.max_value = -1.5, 1.0
         band.beta.min_value, band.beta.max_value = -5.0, -1.6
         
         # band.piv.min_value, band.piv.max_value = 1.0, 1e6
         band.K, band.alpha, band.xp, band.beta  = parameters[0], parameters[1], parameters[2], parameters[3]
-        _set_energy_prior(band.xp, energy_bounds)
+        # Narrow the Band Epeak prior for Band+BB.
+        _set_energy_prior(band.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
         
 
         # Blackbody部分参数设置
@@ -332,6 +572,102 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         _set_energy_prior(bb.kT, thermal_bounds)
         bb.K.min_value, bb.K.max_value = 1e-10, 1
         
+        m = band + bb
+
+    elif mstr == "band+bb_betaWide":
+        # Q2 先验敏感性：beta 由 U(-5,-1.6) 放宽为 U(-10,-1.2)，其余与 band+bb 完全一致。
+        parameters = [1E-3, -1.0, 500.0, -2.0, 1E-4, 30.0]
+        band = Band(piv=1E2)
+        bb = Blackbody()
+        band.K.prior = Log_uniform_prior(lower_bound=1e-7, upper_bound=1E1)
+        band.alpha.prior = Uniform_prior(lower_bound=-2.0, upper_bound=2.0)
+        band.beta.prior = Uniform_prior(lower_bound=-10.0, upper_bound=-1.2)
+        band.K.min_value, band.K.max_value = 1e-7, 1E1
+        band.alpha.min_value, band.alpha.max_value = -2.0, 2.0
+        band.beta.min_value, band.beta.max_value = -10.0, -1.2
+        band.K, band.alpha, band.xp, band.beta = parameters[0], parameters[1], parameters[2], parameters[3]
+        _set_energy_prior(band.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
+        bb.K.prior = Log_uniform_prior(lower_bound=1e-10, upper_bound=1)
+        bb.K, bb.kT = parameters[4], parameters[5]
+        _set_energy_prior(bb.kT, thermal_bounds)
+        bb.K.min_value, bb.K.max_value = 1e-10, 1
+        m = band + bb
+
+    elif mstr == "band+bb_betaOld":
+        # Q2 先验敏感性：复现旧版信息性截断高斯 beta ~ Truncated_gaussian(mu=-2, sigma=0.5)。
+        parameters = [1E-3, -1.0, 500.0, -2.0, 1E-4, 30.0]
+        band = Band(piv=1E2)
+        bb = Blackbody()
+        band.K.prior = Log_uniform_prior(lower_bound=1e-7, upper_bound=1E1)
+        band.alpha.prior = Uniform_prior(lower_bound=-2.0, upper_bound=2.0)
+        band.beta.prior = Truncated_gaussian(lower_bound=-5.0, upper_bound=-1.6, mu=-2.0, sigma=0.5)
+        band.K.min_value, band.K.max_value = 1e-7, 1E1
+        band.alpha.min_value, band.alpha.max_value = -2.0, 2.0
+        band.beta.min_value, band.beta.max_value = -5.0, -1.6
+        band.K, band.alpha, band.xp, band.beta = parameters[0], parameters[1], parameters[2], parameters[3]
+        _set_energy_prior(band.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
+        bb.K.prior = Log_uniform_prior(lower_bound=1e-10, upper_bound=1)
+        bb.K, bb.kT = parameters[4], parameters[5]
+        _set_energy_prior(bb.kT, thermal_bounds)
+        bb.K.min_value, bb.K.max_value = 1e-10, 1
+        m = band + bb
+
+    elif mstr == "band+bb_ktWide":
+        # Q2 先验敏感性：黑体温度先验由 log-uniform(2, 4e4) 放宽为 log-uniform(2, 1e6)。
+        parameters = [1E-3, -1.0, 500.0, -2.0, 1E-4, 30.0]
+        band = Band(piv=1E2)
+        bb = Blackbody()
+        band.K.prior = Log_uniform_prior(lower_bound=1e-7, upper_bound=1E1)
+        band.alpha.prior = Uniform_prior(lower_bound=-2.0, upper_bound=2.0)
+        band.beta.prior = Uniform_prior(lower_bound=-5.0, upper_bound=-1.6)
+        band.K.min_value, band.K.max_value = 1e-7, 1E1
+        band.alpha.min_value, band.alpha.max_value = -2.0, 2.0
+        band.beta.min_value, band.beta.max_value = -5.0, -1.6
+        band.K, band.alpha, band.xp, band.beta = parameters[0], parameters[1], parameters[2], parameters[3]
+        _set_energy_prior(band.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
+        bb.K.prior = Log_uniform_prior(lower_bound=1e-10, upper_bound=1)
+        bb.K, bb.kT = parameters[4], parameters[5]
+        bb.kT.min_value, bb.kT.max_value = 2.0, 1e6
+        bb.kT.prior = Log_uniform_prior(lower_bound=2.0, upper_bound=1e6)
+        bb.K.min_value, bb.K.max_value = 1e-10, 1
+        m = band + bb
+
+    elif mstr == "band+bb_kOld":
+        # Q2 先验敏感性：黑体归一化下界复现旧版 log-uniform(1e-7, 1)。
+        parameters = [1E-3, -1.0, 500.0, -2.0, 1E-4, 30.0]
+        band = Band(piv=1E2)
+        bb = Blackbody()
+        band.K.prior = Log_uniform_prior(lower_bound=1e-7, upper_bound=1E1)
+        band.alpha.prior = Uniform_prior(lower_bound=-2.0, upper_bound=2.0)
+        band.beta.prior = Uniform_prior(lower_bound=-5.0, upper_bound=-1.6)
+        band.K.min_value, band.K.max_value = 1e-7, 1E1
+        band.alpha.min_value, band.alpha.max_value = -2.0, 2.0
+        band.beta.min_value, band.beta.max_value = -5.0, -1.6
+        band.K, band.alpha, band.xp, band.beta = parameters[0], parameters[1], parameters[2], parameters[3]
+        _set_energy_prior(band.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
+        bb.K.prior = Log_uniform_prior(lower_bound=1e-7, upper_bound=1)
+        bb.K, bb.kT = parameters[4], parameters[5]
+        _set_energy_prior(bb.kT, thermal_bounds)
+        bb.K.min_value, bb.K.max_value = 1e-7, 1
+        m = band + bb
+
+    elif mstr == "band+bb_alphaOld":
+        # Q2 先验敏感性：alpha 由 U(-2, 2) 收紧为 U(-1.5, 1.0)。
+        parameters = [1E-3, -1.0, 500.0, -2.0, 1E-4, 30.0]
+        band = Band(piv=1E2)
+        bb = Blackbody()
+        band.K.prior = Log_uniform_prior(lower_bound=1e-7, upper_bound=1E1)
+        band.alpha.prior = Uniform_prior(lower_bound=-1.5, upper_bound=1.0)
+        band.beta.prior = Uniform_prior(lower_bound=-5.0, upper_bound=-1.6)
+        band.K.min_value, band.K.max_value = 1e-7, 1E1
+        band.alpha.min_value, band.alpha.max_value = -1.5, 1.0
+        band.beta.min_value, band.beta.max_value = -5.0, -1.6
+        band.K, band.alpha, band.xp, band.beta = parameters[0], parameters[1], parameters[2], parameters[3]
+        _set_energy_prior(band.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
+        bb.K.prior = Log_uniform_prior(lower_bound=1e-10, upper_bound=1)
+        bb.K, bb.kT = parameters[4], parameters[5]
+        _set_energy_prior(bb.kT, thermal_bounds)
+        bb.K.min_value, bb.K.max_value = 1e-10, 1
         m = band + bb
 
     elif mstr == 'mbb':
@@ -360,7 +696,7 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         
         # band.piv.min_value, band.piv.max_value = 1.0, 1e6
         band.K, band.alpha, band.xp, band.beta  = parameters[0], parameters[1], parameters[2], parameters[3]
-        _set_energy_prior(band.xp, energy_bounds)
+        _set_energy_prior(band.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
 
         mbb.K.prior = Log_uniform_prior(lower_bound=1e-10, upper_bound=1e3)
         mbb.m.prior = Uniform_prior(lower_bound=-2.5, upper_bound=1)
@@ -386,11 +722,9 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         _set_energy_prior(mbb.kT_min, thermal_bounds)
         _set_energy_prior(mbb.kT_max, thermal_bounds)
         pl.K.prior = Log_uniform_prior(lower_bound=1e-8, upper_bound=1e1)
-        pl.index.prior = Truncated_gaussian(
-            lower_bound=-10.0, upper_bound=10.0, mu=parameters[5], sigma=0.5
-        )
+        _set_pl_index_prior(pl.index)
         pl.K.min_value, pl.K.max_value = 1e-8, 1e1
-        pl.index.min_value, pl.index.max_value = -10, 10
+        pl.index.min_value, pl.index.max_value = PL_INDEX_PRIOR_BOUNDS
         pl.K, pl.index = parameters[4], parameters[5]
         m = mbb + pl
 
@@ -410,12 +744,12 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         band.beta.min_value, band.beta.max_value = -5, -1.6
 
         pl.K.prior = Log_uniform_prior(lower_bound=1e-8, upper_bound=1e1)
-        pl.index.prior = Truncated_gaussian(lower_bound=-10.0, upper_bound=10.0, mu=parameters[5], sigma=0.5)
+        _set_pl_index_prior(pl.index)
 
         pl.K.min_value,pl.K.max_value = 1e-8 ,1e1
-        pl.index.min_value,pl.index.max_value = -10, 10
+        pl.index.min_value, pl.index.max_value = PL_INDEX_PRIOR_BOUNDS
         band.K, band.alpha, band.xp, band.beta, pl.K, pl.index = parameters[:6]
-        _set_energy_prior(band.xp, energy_bounds)
+        _set_energy_prior(band.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
         m = band + pl
 
         
@@ -430,7 +764,7 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         comp.K.min_value, comp.K.max_value = 1e-12, 1e6
         comp.index.min_value, comp.index.max_value = -2.5, 0.0
         comp.K, comp.index, comp.xc = parameters[0], parameters[1], parameters[2]
-        _set_energy_prior(comp.xc, energy_bounds)
+        _set_energy_prior(comp.xc, CPL_CUTOFF_PRIOR_BOUNDS_KEV)
 
         # Blackbody部分参数设置
         bb.K.prior = Log_uniform_prior(lower_bound=1e-10, upper_bound=1)
@@ -450,19 +784,19 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         # m.piv_1.prior = Uniform_prior(lower_bound=1, upper_bound=1e6)
         m.index_1.prior = Uniform_prior(lower_bound=parameters[1]-0.5, upper_bound=parameters[1]+0.5)
         m.K_2.prior = Log_uniform_prior(lower_bound=1e-8, upper_bound=1e1)
-        m.index_2.prior = Truncated_gaussian(lower_bound=-10.0, upper_bound=10.0, mu=parameters[4], sigma=0.5)
+        _set_pl_index_prior(m.index_2)
  
 
         # 参数边界设置
         m.K_1.min_value, m.K_1.max_value = 1e-8, 1e1
         # m.piv_1.min_value, m.piv_1.max_value = 1, 1E6
-        m.index_1.min_value, m.index_1.max_value = -5.0, 0
         m.K_2.min_value, m.K_2.max_value = 1e-8, 1e1
-        m.index_2.min_value, m.index_2.max_value = -10.0, 10.0
+        m.index_2.min_value, m.index_2.max_value = PL_INDEX_PRIOR_BOUNDS
 
 
         m.K_1,  m.index_1, m.xc_1, m.K_2, m.index_2  = parameters[:5]
-        _set_energy_prior(m.xc_1, energy_bounds)
+        m.index_1.min_value, m.index_1.max_value = -1.5, -0.5
+        _set_energy_prior(m.xc_1, CPL_CUTOFF_PRIOR_BOUNDS_KEV)
 
     elif mstr == "pl+bb":
         # 组合模型：Powerlaw + Blackbody
@@ -474,10 +808,42 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         #     m.K_1.prior = Log_uniform_prior(lower_bound=parameters[0]*1E-5, upper_bound=parameters[0]*1E5)   ## Only for 140402A BB+PL
 
         m.K_2.prior = Log_uniform_prior(lower_bound=1E-9, upper_bound=1E1)
-        m.index_2.prior = Uniform_prior(lower_bound=-10.0, upper_bound=10.0)
+        _set_pl_index_prior(m.index_2)
 
         m.K_1,m.kT_1,m.K_2,m.index_2 = parameters[0], parameters[1], parameters[2], parameters[3]
         _set_energy_prior(m.kT_1, thermal_bounds)
+
+    elif mstr == "comp+bb+pl":
+        # 组合模型：Cutoff_powerlaw + Blackbody + Powerlaw
+        # 先验完全沿用单成分与既有复合模型的口径：
+        #   CPL: K logU(1e-9,1e3)、index U(-2.5,0)、xc logU(10,1e4) keV（comp+bb 同款）
+        #   BB : K logU(1e-10,1)、kT logU(2,1000) keV（thermal_bounds，comp+bb 同款）
+        #   PL : K logU(1e-8,1e1)、index TruncGauss(-5,1; mu=-2, sigma=1)（comp+pl 的 index_2 同款）
+        comp = Cutoff_powerlaw(piv=1E2)
+        bb = Blackbody()
+        pl = Powerlaw(piv=1E2)
+        parameters = [1E-4, -2.0, 10.0,      # CPL: K, index, xc
+                      1E-3, 30.0,            # BB : K, kT
+                      1E-4, -2.0]            # PL : K, index
+        comp.K.prior = Log_uniform_prior(lower_bound=1E-9, upper_bound=1E3)
+        comp.index.prior = Uniform_prior(lower_bound=-2.5, upper_bound=0.0)
+        comp.K.min_value, comp.K.max_value = 1e-12, 1e6
+        comp.index.min_value, comp.index.max_value = -2.5, 0.0
+        comp.K, comp.index, comp.xc = parameters[0], parameters[1], parameters[2]
+        _set_energy_prior(comp.xc, CPL_CUTOFF_PRIOR_BOUNDS_KEV)
+
+        bb.K.prior = Log_uniform_prior(lower_bound=1e-10, upper_bound=1)
+        bb.K, bb.kT = parameters[3], parameters[4]
+        bb.K.min_value, bb.K.max_value = 1e-10, 1
+        _set_energy_prior(bb.kT, thermal_bounds)
+
+        pl.K.prior = Log_uniform_prior(lower_bound=1e-8, upper_bound=1e1)
+        _set_pl_index_prior(pl.index)
+        pl.K.min_value, pl.K.max_value = 1e-8, 1e1
+        pl.index.min_value, pl.index.max_value = PL_INDEX_PRIOR_BOUNDS
+        pl.K, pl.index = parameters[5], parameters[6]
+
+        m = comp + bb + pl
 
     elif mstr == "band+bb+pl":
         band = Band(piv=1E2)
@@ -493,7 +859,7 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         band.alpha.min_value, band.alpha.max_value = -1.5, 0.0
         band.beta.min_value, band.beta.max_value = -5, -1.6
         band.K,band.alpha,band.xp,band.beta = parameters[:4]
-        _set_energy_prior(band.xp, energy_bounds)
+        _set_energy_prior(band.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
 
         bb.K.prior = Uniform_prior(lower_bound=1E-9,
                                         upper_bound=1E1)
@@ -505,7 +871,7 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         pl.K.prior = Log_uniform_prior(lower_bound=1e-10, upper_bound=1e3)
         pl.index.prior =  Truncated_gaussian(lower_bound=parameters[7]-0.5, upper_bound=parameters[7]+0.5, mu=-2, sigma=0.5)           
         pl.K.min_value, pl.K.max_value = 1e-10, 1e3
-        pl.index.min_value, pl.index.max_value = -5, 5
+        pl.index.min_value, pl.index.max_value = (-2.5, -1.5)
         pl.K, pl.index = parameters[6], parameters[7]
         m = band + bb + pl
 
@@ -521,7 +887,7 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         band.alpha.min_value, band.alpha.max_value = -1.5, 0.0
         band.beta.min_value, band.beta.max_value = -5, -1.6
         band.K,band.alpha,band.xp,band.beta = parameters[:4]
-        _set_energy_prior(band.xp, energy_bounds)
+        _set_energy_prior(band.xp, BAND_PEAK_PRIOR_BOUNDS_KEV)
         gauss.F.prior = Log_uniform_prior(lower_bound=1e-8, upper_bound=1)
         # gauss.F.min_value, gauss.F.max_value = 1e-10, 1e4
         gauss.F,gauss.mu, gauss.sigma = parameters[4], parameters[5], parameters[6]
@@ -553,9 +919,9 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
         # xb is the cooling break and is expected well below the peak; keeping
         # its prior below the xp prior avoids the label-swapping degeneracy that
         # arises if both breaks may occupy the same range.
-        _set_energy_prior(m.xp, energy_bounds)
+        _set_energy_prior(m.xp, DOUBLE_BREAK_PEAK_PRIOR_BOUNDS_KEV)
         m.xp.value = 300.0
-        xb_upper = min(1.0e4, float(energy_bounds[1]))
+        xb_upper = min(1.0e3, float(energy_bounds[1]))
         m.xb.min_value, m.xb.max_value = float(energy_bounds[0]), xb_upper
         m.xb.prior = Log_uniform_prior(
             lower_bound=float(energy_bounds[0]), upper_bound=xb_upper
@@ -596,6 +962,19 @@ def build_model(mstr, parameters=None, analysis_mode="gbm"):
     # else:
     #     # 处理单一模型
     #     m = make_one(model_str)
+
+    if REFERENCE_FLUX_PRIOR_ENABLED:
+        # Every additive component uses the same physical normalization:
+        # N_E(100 keV), with the fixed pivot already used by Band/CPL/PL.
+        # Custom BB/NDP/mBB/2SBPL classes above convert their native shape to
+        # this normalization in evaluate().
+        for name, parameter in getattr(m, "free_parameters", {}).items():
+            if name == "K" or name.startswith("K_"):
+                _set_reference_flux_prior(parameter)
+            if mstr.startswith("band") and (name == "alpha" or name.startswith("alpha_")):
+                _set_official_band_shape_priors(parameter, None)
+            if mstr.startswith("band") and (name == "beta" or name.startswith("beta_")):
+                _set_official_band_shape_priors(None, parameter)
 
     # print(f'加载模型: {str(m)}')
 

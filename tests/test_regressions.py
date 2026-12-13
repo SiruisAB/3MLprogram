@@ -931,7 +931,7 @@ class ReviewFixRegressionTests(unittest.TestCase):
 
         astromodels 会拒绝超出硬边界的赋值。裸构造出来的边界往往比 modelbuild
         放宽后的窄（Band 的 xp 下限 10 keV 对 8 keV、mBB 的 kT_max 上限 500 keV
-        对 40 MeV / 100 GeV），拟合结果一旦落在放宽的那一段，出图就会在赋值处
+        对 30 MeV / 100 GeV），拟合结果一旦落在放宽的那一段，出图就会在赋值处
         直接抛出来，再被 bayesian_fit 的 except 吞成一行警告。
 
         两种分析模式都要过：能量类参数的上限随模式变化，只在 gbm 下试会漏掉

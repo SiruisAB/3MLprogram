@@ -104,9 +104,6 @@ special_bursts:
   bnname: bn220921462
   description: 特殊背景窗（原先硬编码在 gbm_core 中）
   background_interval: -23.960--2.080,75-100,140-160
-# 以下 2026 暴的目录表缺 back_interval_* 四列（值为 nan-nan），
-# 导致所有探测器因本底区间不可解析而被跳过。这里按 T90 取同量级老暴
-# 最近邻的窗口中位数补上；如与你的预期不符请直接改这里的数值。
 - name: bn260208214
   bnname: bn260208214
   description: 目录表缺本底窗，按同 T90(35.3s) 老暴中位数补
@@ -143,3 +140,25 @@ special_bursts:
   bnname: bn260226443
   description: 目录表缺本底窗，按同 T90(173.1s) 老暴中位数补
   background_interval: -50.0--10.83,206.25-238.13
+- name: bn230812790
+  bnname: bn230812790
+  description: 'GRB 230812B 官方 GBM BTI (GCN 34694/35660: TTE 0.5-1.4s, CSPEC/CTIME
+    0.54-1.70s)'
+  exclude_intervals:
+  - 0.50-1.70
+- name: bn221009553
+  bnname: bn221009553
+  description: GRB 221009A 官方 GBM/LAT BTI (GCN 32642/32760/32916/32658; Lesage+2023)
+  exclude_intervals:
+  - 203.0-294.0
+  - 508.0-514.0
+- name: bn130427324
+  bnname: bn130427324
+  description: 'GRB 130427A 官方 GBM 堆积 BTI (Preece+2014 / Ackermann+2014: 4.5-11.5s)'
+  exclude_intervals:
+  - 4.50-11.50
+- name: bn230307656
+  bnname: bn230307656
+  description: 'GRB 230307A 官方 GBM BTI (GCN 33551: 2.5-11.0s)'
+  exclude_intervals:
+  - 2.50-11.00

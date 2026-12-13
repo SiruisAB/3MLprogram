@@ -260,9 +260,9 @@ def _build_restored_gbm_plugin(
             and len(plugin.energy_boundaries[1]) > 0
             and plugin.energy_boundaries[1][0] >= 200
         ):
-            plugin.set_active_measurements(exclude=["c0-c1", "40000-c128"])
+            plugin.set_active_measurements(exclude=["c0-c1", "30000-c128"])
         else:
-            plugin.set_active_measurements(exclude=["0-200", "40000-c128"])
+            plugin.set_active_measurements(exclude=["0-200", "30000-c128"])
     else:
         plugin.set_active_measurements(exclude=["0-8", "30-40", "c126-c128"])
     return plugin

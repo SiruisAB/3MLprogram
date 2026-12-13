@@ -83,8 +83,17 @@ except ImportError:  # pragma: no cover - optional dependency in redraw-only env
 
 try:
     # _energy_bounds_for_mode 是同包内的私有工具，这里借它把新分支的能量类
-    # 参数硬边界与 modelbuild 保持同源，避免再抄一份 8 keV / 40 MeV / 100 GeV。
+    # 参数硬边界与 modelbuild 保持同源，避免再抄一份 8 keV / 30 MeV / 100 GeV。
     from .modelbuild import MultiColorBlackBody, _energy_bounds_for_mode, build_model
+    if os.environ.get("GRB_REFERENCE_FLUX_PRIOR", "0") == "1":
+        from .modelbuild import (
+            Blackbody as _ReferenceBlackbody,
+            DoubleSmoothlyBrokenPowerlaw as _Reference2SBPL,
+            NonDissipativePhotosphere as _ReferenceNDP,
+        )
+        Blackbody = _ReferenceBlackbody
+        DoubleSmoothlyBrokenPowerlaw = _Reference2SBPL
+        NonDissipativePhotosphere = _ReferenceNDP
 except ImportError:  # pragma: no cover - optional dependency in redraw-only environments
     MultiColorBlackBody = _energy_bounds_for_mode = build_model = None
 
@@ -116,7 +125,7 @@ PAPER_LEGEND_STYLE = {
     "labelspacing": 0.45,
 }
 
-BGO_REBIN_MAX_KEV = 4.0e4
+BGO_REBIN_MAX_KEV = 3.0e4
 BGO_REBIN_BIN_COUNT = 21
 NAI_REBIN_BIN_COUNT = 15
 NAI_REBIN_LOWER_BOUNDARY_KEV = 8.0
@@ -1239,7 +1248,7 @@ def _widen_parameter_bounds(parameter, lower, upper) -> None:
 
     出图只拿模型求值，硬边界本身没有意义，但 astromodels 会拒绝超出边界的
     赋值。裸构造出来的边界往往比 modelbuild 拟合时用的窄（Band 的 xp 下限
-    10 keV 对 8 keV、mBB 的 kT_max 上限 500 keV 对 40 MeV / 100 GeV 等），
+    10 keV 对 8 keV、mBB 的 kT_max 上限 500 keV 对 30 MeV / 100 GeV 等），
     拟合结果一旦落在放宽的那一段，赋值就会直接抛出来，再被 bayesian_fit 的
     except 吞成一行"警告: 绘制分离谱失败"。
 
@@ -1254,6 +1263,64 @@ def _widen_parameter_bounds(parameter, lower, upper) -> None:
     if current_upper is not None and upper is not None and float(upper) > float(current_upper):
         parameter.max_value = float(upper)
 
+
+
+def _rebin_spectrum(new_wavelength, wavelength, flux, flux_err=None):
+    """Rebin a spectrum, with a plotting-safe fallback when spectres is absent.
+
+    ``spectres`` is an optional dependency in the lightweight plotting
+    environment.  The fallback interpolates the unfolded flux and its
+    uncertainty onto the requested display bins, with zero outside the
+    measured range.  It keeps the diagnostic plot available even when the
+    optional package is not installed; the fitted model and saved fluxdata
+    are unaffected.
+    """
+    new_wavelength = np.asarray(new_wavelength, dtype=float)
+    wavelength = np.asarray(wavelength, dtype=float)
+    flux = np.asarray(flux, dtype=float)
+    flux_err = None if flux_err is None else np.asarray(flux_err, dtype=float)
+
+    if spectres is not None:
+        try:
+            return spectres.spectres(
+                new_wavelength,
+                wavelength,
+                flux,
+                spec_errs=flux_err,
+            )
+        except Exception:
+            # A malformed or partially covered bin should not prevent the
+            # diagnostic spectrum from being written.
+            pass
+
+    valid = (
+        np.isfinite(wavelength)
+        & (wavelength > 0)
+        & np.isfinite(flux)
+    )
+    if not np.any(valid):
+        empty = np.zeros_like(new_wavelength, dtype=float)
+        return empty if flux_err is None else (empty, empty.copy())
+
+    order = np.argsort(wavelength[valid])
+    x = wavelength[valid][order]
+    y = flux[valid][order]
+    rebinned_flux = np.interp(new_wavelength, x, y, left=0.0, right=0.0)
+    if flux_err is None:
+        return rebinned_flux
+
+    err_valid = valid & np.isfinite(flux_err)
+    if not np.any(err_valid):
+        return rebinned_flux, np.zeros_like(rebinned_flux, dtype=float)
+    err_order = np.argsort(wavelength[err_valid])
+    rebinned_err = np.interp(
+        new_wavelength,
+        wavelength[err_valid][err_order],
+        flux_err[err_valid][err_order],
+        left=0.0,
+        right=0.0,
+    )
+    return rebinned_flux, rebinned_err
 
 def discrete_spectr(
     fluence_plugins,
@@ -1412,21 +1479,22 @@ def discrete_spectr(
         model_str2 = 'mBB'
 
     if model_str == 'band+bb':
-        # 原先这四个参数是直接从构造函数传进去的，赋值发生在下面那行放宽之前，
-        # xp 落在 8-10 keV 之间时会在构造处就抛出来。改成先构造、放宽、再赋值，
-        # 赋完的参数值与原来完全相同。
-        model1 = Band(piv=1E2)          # 先用默认值构造出来
-        _widen_parameter_bounds(model1.xp, *_energy_bounds_for_mode(analysis_mode))
+        # Plotting reconstructs the model from posterior values, so its hard
+        # bounds must be at least as wide as the fitted bounds. Construct the
+        # components first, widen every free parameter, and only then assign
+        # the posterior values; otherwise astromodels rejects a value before
+        # the plot can be made.
+        model1 = Band(piv=1E2)
+        _widen_parameter_bounds(model1.K, 1e-12, 1e6)
+        _widen_parameter_bounds(model1.alpha, -5.0, 5.0)
+        _widen_parameter_bounds(model1.xp, 1.0, 1e8)
+        _widen_parameter_bounds(model1.beta, -10.0, 5.0)
         model1.K, model1.alpha, model1.xp, model1.beta = parameter_values[:4]
-        # model1.alpha.min_value = -5.0    # 改硬边界
-        # model1.alpha.max_value =  3.0
-        model1.xp.min_value,model1.xp.max_value = 1.0, 1e8
-        # model1.k,model1.alpha,model1.xp,model1.beta  = parameter_values[:4]    
 
-        model2 = Blackbody(K=parameter_values[4],kT=parameter_values[5])           # 返回 Blackbody 实例
-        # model2.K.min_value, model2.K.max_value = 1e-9, 1e1
-        # model2.kT.min_value, model2.kT.max_value = 0, 1e6
-        # model2.k,model2.kT = parameter_values[4],parameter_values[5]
+        model2 = Blackbody()
+        _widen_parameter_bounds(model2.K, 1e-20, 1e10)
+        _widen_parameter_bounds(model2.kT, 1e-3, 1e8)
+        model2.K, model2.kT = parameter_values[4:6]
         modelTotal = model1 + model2
         model_str1 = 'Band'
         model_str2 = 'BB'
@@ -1447,15 +1515,18 @@ def discrete_spectr(
         model_str2='PL'
     
     if model_str == 'comp+bb':
+        # As for band+bb, widen the plotting-only hard bounds before assigning
+        # posterior values.  The fit priors are wider than astromodels'
+        # constructor defaults, especially for K and the cutoff energy.
         model1 = Cutoff_powerlaw(piv=1E2)
-        # model1.K.min_value, model1.K.max_value = 1e-7, 1e2
-        # model1.index.min_value, model1.index.max_value = -4.0, 0.0
-        # model1.xc.min_value, model1.xc.max_value = 1.0, 1e4
-        model1.K ,model1.index,model1.xc = parameter_values[:3]
+        _widen_parameter_bounds(model1.K, 1e-12, 1e6)
+        _widen_parameter_bounds(model1.index, -2.5, 0.0)
+        _widen_parameter_bounds(model1.xc, *_energy_bounds_for_mode(analysis_mode))
+        model1.K, model1.index, model1.xc = parameter_values[:3]
         model2 = Blackbody()
-        # model2.K.min_value, model2.K.max_value = 1e-6, 1
-        # model2.kT.min_value, model2.kT.max_value = 0, 1e3
-        model2.K ,model2.kT = parameter_values[3:5]
+        _widen_parameter_bounds(model2.K, 1e-10, 1.0)
+        _widen_parameter_bounds(model2.kT, 1e-3, 1e8)
+        model2.K, model2.kT = parameter_values[3:5]
         modelTotal=model1+model2
         model_str1='comp'
         model_str2='BB'
@@ -1603,11 +1674,11 @@ def discrete_spectr(
                 )
             )
 
-        rebinned_flux, rebinned_flux_err = spectres.spectres(
+        rebinned_flux, rebinned_flux_err = _rebin_spectrum(
             rebinned_wavelength,
             wavelength,
             data_origin,
-            spec_errs=data_origin_err,
+            data_origin_err,
         )
         rebinned_flux = np.asarray(rebinned_flux, dtype=float)
         rebinned_flux_err_raw = np.asarray(rebinned_flux_err, dtype=float).copy()
@@ -1804,11 +1875,11 @@ def discrete_spectr(
             )
         )
         # rebin y-axis
-        rebinned = spectres.spectres(
+        rebinned = _rebin_spectrum(
             rebinnedWavelength,
             wavelength,
             dataOrigin,
-            spec_errs=dataOriginErr,
+            dataOriginErr,
         )
         rebinnedFlux = rebinned[0]
         rebinnedFluxErrRaw = np.asarray(rebinned[1], dtype=float).copy()

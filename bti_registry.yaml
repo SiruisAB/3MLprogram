@@ -1,0 +1,46 @@
+# Official Fermi-GBM / LAT Bad Time Interval (BTI) registry (pulse saturation / pile-up / TTE packet loss)
+# Sources: official Fermi-GBM / LAT GCN Circulars and published Fermi collaboration papers.
+bti_bursts:
+- name: GRB230812B
+  bnname: bn230812790
+  gbm_bti:
+  - - 0.50
+    - 1.70
+  lat_bti: []
+  source: GCN 34694 (Roberts et al. 2023) & GCN 35660 (Roberts & Veres 2024)
+  note: >-
+    GBM TTE packet loss / pile-up in 0.5-1.4 s (all detectors);
+    CSPEC/CTIME pile-up in 0.54-1.70 s (NaI) and 0.61-1.12 s (BGO).
+    Safe union exclusion for GBM spectral fits: 0.50-1.70 s.
+- name: GRB221009A
+  bnname: bn221009553
+  gbm_bti:
+  - - 219.0
+    - 277.0
+  - - 508.0
+    - 514.0
+  lat_bti:
+  - - 203.0
+    - 294.0
+  source: GCN 32642, 32760, 32916; Lesage et al. 2023 (ApJL 952, L42); GCN 32658 (LAT)
+  note: >-
+    Extreme GBM saturation/pile-up at 219.0-277.0 s (main pulse) and 508.0-514.0 s
+    (secondary pulse); LAT standard-data / LLE BTI at 203.0-294.0 s.
+- name: GRB130427A
+  bnname: bn130427324
+  gbm_bti:
+  - - 4.50
+    - 11.50
+  lat_bti: []
+  source: Preece et al. 2014 (Science 343, 51); Ackermann et al. 2014 (Science 343, 42)
+  note: >-
+    GBM TTE saturation / pulse pile-up during the main bright pulse (~4.5-11.5 s; core 4.9-11.4 s).
+- name: GRB230307A
+  bnname: bn230307656
+  gbm_bti:
+  - - 2.50
+    - 11.00
+  lat_bti: []
+  source: GCN 33551 (Dalessi et al. 2023)
+  note: >-
+    GBM BGO B1 pile-up 2.5-11.0 s, NaI Na pile-up 2.5-7.5 s, TTE packet losses 3.0-7.0 s.

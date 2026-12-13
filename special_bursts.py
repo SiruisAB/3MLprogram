@@ -11,6 +11,7 @@ from .logging_utils import log
 from .session import session
 
 SPECIAL_BURST_YAML_DEFAULT = "special_bursts.yaml"
+BTI_REGISTRY_YAML_DEFAULT = "bti_registry.yaml"
 
 
 def _normalize_time_segments(raw_segments: Any) -> List[Dict[str, Any]]:
@@ -68,6 +69,11 @@ def _normalize_special_burst_config(raw: Dict[str, Any]) -> Dict[str, Any]:
     if not segments:
         segments = _normalize_time_slices(burst.get("time_slices"))
     burst["time_segments"] = segments
+
+    exclude_raw = burst.get("exclude_intervals")
+    if exclude_raw is not None:
+        parsed_excl = parse_bti_intervals(exclude_raw)
+        burst["exclude_intervals"] = [f"{a:g}-{b:g}" for a, b in parsed_excl]
     return burst
 
 
@@ -227,3 +233,157 @@ def load_special_burst_config(yaml_path: Optional[str], bnname: str, grb_name: O
     """Load and normalize a special burst configuration from YAML."""
 
     return _normalize_special_burst_config(_load_special_burst_config(yaml_path, bnname, grb_name))
+
+
+def _merge_interval_pairs(intervals: Sequence[tuple[float, float]]) -> List[tuple[float, float]]:
+    cleaned = sorted((float(a), float(b)) for a, b in intervals if float(b) > float(a))
+    if not cleaned:
+        return []
+    merged: List[tuple[float, float]] = [cleaned[0]]
+    for a, b in cleaned[1:]:
+        pa, pb = merged[-1]
+        if a <= pb + 1e-9:
+            merged[-1] = (pa, max(pb, b))
+        else:
+            merged.append((a, b))
+    return merged
+
+
+def parse_bti_intervals(raw: Any) -> List[tuple[float, float]]:
+    """Parse BTI/exclude intervals from string, list of 'a-b', [a, b], or {start, stop}."""
+
+    if raw is None:
+        return []
+    items = [raw] if isinstance(raw, (str, dict)) else list(raw)
+    parsed: List[tuple[float, float]] = []
+    for item in items:
+        if isinstance(item, dict):
+            try:
+                t0 = float(item.get("start", item.get("tstart")))
+                t1 = float(item.get("stop", item.get("tstop")))
+                if t1 > t0:
+                    parsed.append((t0, t1))
+            except Exception:
+                continue
+        elif isinstance(item, (list, tuple)) and len(item) == 2:
+            try:
+                t0, t1 = float(item[0]), float(item[1])
+                if t1 > t0:
+                    parsed.append((t0, t1))
+            except Exception:
+                continue
+        elif isinstance(item, str):
+            for part in item.split(","):
+                part = part.strip()
+                if not part:
+                    continue
+                if "--" in part:
+                    a, b = part.split("--", 1)
+                    t0, t1 = float(a), -float(b)
+                else:
+                    idx = part.find("-", 1)
+                    if idx <= 0:
+                        continue
+                    t0, t1 = float(part[:idx]), float(part[idx + 1 :])
+                if t1 > t0:
+                    parsed.append((t0, t1))
+    return _merge_interval_pairs(parsed)
+
+
+def load_bti_intervals_from_registry(
+    bnname: str,
+    *,
+    mode: str = "gbm+lat",
+    registry_path: Optional[str | Path] = None,
+) -> tuple[List[tuple[float, float]], str]:
+    """Load official GBM/LAT BTI windows from bti_registry.yaml."""
+
+    path = Path(registry_path) if registry_path else (Path(__file__).parent / BTI_REGISTRY_YAML_DEFAULT)
+    if not path.exists():
+        return [], ""
+    try:
+        import yaml
+
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        entries = data.get("bti_bursts", []) if isinstance(data, dict) else []
+        mode_norm = str(mode or "gbm+lat").strip().lower()
+        use_gbm = "gbm" in mode_norm
+        use_lat = "lat" in mode_norm
+        for item in entries:
+            if not isinstance(item, dict):
+                continue
+            if item.get("bnname") == bnname or item.get("name") == bnname:
+                raw_pairs: List[Any] = []
+                if use_gbm and item.get("gbm_bti"):
+                    raw_pairs.extend(item.get("gbm_bti") or [])
+                if use_lat and item.get("lat_bti"):
+                    raw_pairs.extend(item.get("lat_bti") or [])
+                return parse_bti_intervals(raw_pairs), str(item.get("source") or "bti_registry.yaml")
+    except Exception as exc:  # noqa: BLE001
+        log(f"{bnname}: 读取 BTI 注册表失败: {exc}")
+    return [], ""
+
+
+def resolve_bti_exclusions_for_burst(
+    bnname: str,
+    *,
+    mode: str = "gbm+lat",
+    special_cfg: Optional[Dict[str, Any]] = None,
+    registry_path: Optional[str | Path] = None,
+) -> tuple[List[tuple[float, float]], str]:
+    """Combine official registry BTIs and special_cfg['exclude_intervals']."""
+
+    reg_bti, reg_src = load_bti_intervals_from_registry(bnname, mode=mode, registry_path=registry_path)
+    cfg_bti = parse_bti_intervals((special_cfg or {}).get("exclude_intervals"))
+    merged = _merge_interval_pairs([*reg_bti, *cfg_bti])
+    sources: List[str] = []
+    if reg_bti and reg_src:
+        sources.append(reg_src)
+    if cfg_bti:
+        sources.append("special_cfg.exclude_intervals")
+    return merged, "; ".join(sources)
+
+
+def apply_bti_exclusions_to_segments(
+    segments: Sequence[dict],
+    exclude_intervals: Sequence[tuple[float, float]],
+    min_seg_dt: float = 0.05,
+) -> tuple[List[Dict[str, Any]], List[str]]:
+    """Clip or split time_segments around official BTI intervals."""
+
+    merged_bti = _merge_interval_pairs(exclude_intervals)
+    if not merged_bti:
+        return [dict(s) for s in segments], []
+
+    clean_segments: List[Dict[str, Any]] = []
+    notes: List[str] = []
+    for seg in segments:
+        t0 = float(seg["tstart"])
+        t1 = float(seg["tstop"])
+        tag = str(seg.get("tag") or "seg")
+        overlapping = [(max(t0, b0), min(t1, b1)) for b0, b1 in merged_bti if min(t1, b1) > max(t0, b0)]
+        if not overlapping:
+            clean_segments.append({"tstart": t0, "tstop": t1, "tag": tag})
+            continue
+
+        pieces: List[tuple[float, float]] = []
+        cur = t0
+        for b0, b1 in overlapping:
+            if b0 - cur >= min_seg_dt:
+                pieces.append((round(cur, 4), round(b0, 4)))
+            cur = max(cur, b1)
+        if t1 - cur >= min_seg_dt:
+            pieces.append((round(cur, 4), round(t1, 4)))
+
+        if not pieces:
+            notes.append(f"dropped {tag}[{t0:g}-{t1:g}] inside BTI {overlapping}")
+        elif len(pieces) == 1:
+            p0, p1 = pieces[0]
+            clean_segments.append({"tstart": p0, "tstop": p1, "tag": tag})
+            notes.append(f"clipped {tag}[{t0:g}-{t1:g}] -> [{p0:g}-{p1:g}] avoiding BTI")
+        else:
+            for idx, (p0, p1) in enumerate(pieces, start=1):
+                clean_segments.append({"tstart": p0, "tstop": p1, "tag": f"{tag}_part{idx}"})
+            notes.append(f"split {tag}[{t0:g}-{t1:g}] around BTI -> {pieces}")
+
+    return clean_segments, notes

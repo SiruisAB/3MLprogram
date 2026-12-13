@@ -358,6 +358,9 @@ def _build_result_metadata(
     parallel_models: Optional[bool] = None,
     model_workers: Optional[int] = None,
     plot_style: Optional[dict] = None,
+    bti_intervals: Optional[Sequence[Sequence[float]]] = None,
+    bti_excluded: Optional[bool] = None,
+    bti_notes: Optional[Sequence[str]] = None,
 ) -> dict:
     payload = {
         "grb_name": grb_name,
@@ -394,6 +397,9 @@ def _build_result_metadata(
         "parallel_models": parallel_models,
         "model_workers": model_workers,
         "plot_style": plot_style,
+        "bti_intervals": [list(v) for v in bti_intervals] if bti_intervals else [],
+        "bti_excluded": bti_excluded,
+        "bti_notes": list(bti_notes) if bti_notes else [],
     }
     (result_dir / "run_metadata.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2),
@@ -959,7 +965,11 @@ def run_single_analysis(
     from .io_utils import read_catalog
     from .session import AnalysisCancelled, check_stop_requested
     from .logging_utils import log
-    from .special_bursts import _load_special_burst_config
+    from .special_bursts import (
+        _load_special_burst_config,
+        apply_bti_exclusions_to_segments,
+        resolve_bti_exclusions_for_burst,
+    )
     from .summary_export import (
         _append_time_bin_info,
         _compute_time_bin_analysis,
@@ -1066,6 +1076,30 @@ def run_single_analysis(
         if not time_segments:
             time_segments = [{"tstart": float(t0), "tstop": float(t1), "tag": "analysis_full"}]
 
+        exclude_bti_flag = bool(_configured_value(run_overrides, project_config, "exclude_bti", True))
+        bti_registry_yaml = _configured_value(run_overrides, project_config, "bti_registry_yaml")
+        bti_intervals, bti_source = resolve_bti_exclusions_for_burst(
+            bnname,
+            mode=mode,
+            special_cfg=special_cfg,
+            registry_path=bti_registry_yaml,
+        )
+        bti_notes: list[str] = []
+        bti_excluded_applied = False
+        if bti_intervals:
+            if exclude_bti_flag:
+                cleaned_segments, bti_notes = apply_bti_exclusions_to_segments(time_segments, bti_intervals)
+                log(
+                    f"[BTI] {bnname}: 命中 BTI {bti_intervals} ({bti_source})；"
+                    f"分段 {len(time_segments)} -> {len(cleaned_segments)}; notes={bti_notes or ['no overlap']}"
+                )
+                if not cleaned_segments:
+                    raise RuntimeError(f"{bnname}: 剔除官方 BTI {bti_intervals} 后无剩余可用时间段")
+                time_segments = cleaned_segments
+                bti_excluded_applied = True
+            else:
+                log(f"[BTI-WARNING] {bnname}: 命中 BTI {bti_intervals} ({bti_source})，但 exclude_bti=False 未剔除")
+
         result_dir, gbm_dir, lat_dir = _result_subdirs(run_root, grb_name)
         result_dir.mkdir(parents=True, exist_ok=True)
         gbm_dir.mkdir(parents=True, exist_ok=True)
@@ -1126,6 +1160,9 @@ def run_single_analysis(
             plot_style=_configured_value(
                 run_overrides, project_config, "plot_style", None
             ),
+            bti_intervals=bti_intervals,
+            bti_excluded=bti_excluded_applied,
+            bti_notes=bti_notes,
         )
 
         source_dir = _resolve_gbm_source_dir(bnname, grb_name)
@@ -1218,7 +1255,11 @@ def run_single_analysis(
                     if lat_row_lc is not None
                     else None,
                 )
-                special_segs_lc = special_cfg.get("time_segments") or None
+                special_segs_lc = (
+                    [{"name": s.get("tag", f"seg{i}"), "start": s["tstart"], "stop": s["tstop"]} for i, s in enumerate(time_segments, 1)]
+                    if (special_cfg.get("time_segments") or bti_excluded_applied)
+                    else None
+                )
                 lc_out = result_dir / f"{grb_name}_lightcurve.png"
                 gbm_start_lc = _configured_value(run_overrides, project_config, "gbm_start")
                 gbm_stop_lc = _configured_value(run_overrides, project_config, "gbm_stop")

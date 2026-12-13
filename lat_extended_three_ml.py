@@ -373,7 +373,12 @@ def _scan_best_roi_zmax(lat_ds: LAT_dataset, irfs_sel: str, thetamax: float) -> 
         for roi in range(1, 13):
             with _silence_stdio():
                 lat_ds.extract_events(roi, zmax, irfs_sel, thetamax, strategy="time")
-            n_ev = int(lat_ds.nEvents)
+            # threeML>=2.5 的 LAT_dataset.extract_events 不再设置 self.nEvents,
+            # 回退为直接读 filt_file 的 EVENTS 表行数(与旧属性语义一致)。
+            n_ev = int(getattr(lat_ds, "nEvents", 0) or 0)
+            if not n_ev:
+                with pyfits.open(lat_ds.filt_file) as _f:
+                    n_ev = int(len(_f["EVENTS"].data))
             row: dict[str, Any] = {"zmax": zmax, "roi": roi, "nEvents": n_ev}
             row.update(
                 _on_off_significance(getattr(lat_ds, "filt_file", ""), ra, dec, float(roi))

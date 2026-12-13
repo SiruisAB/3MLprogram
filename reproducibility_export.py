@@ -166,7 +166,7 @@ def export_spectral_reproducibility_bundle(
     model = results.optimized_model
     shape = _source_shape(model)
     components = _component_functions(shape)
-    energy_max = 1.0e8 if "lat" in analysis_mode.lower() else 4.0e4
+    energy_max = 1.0e8 if "lat" in analysis_mode.lower() else 3.0e4
     energies = np.logspace(np.log10(8.0), np.log10(energy_max), int(energy_points))
     median_curves = _evaluate_curves(shape, components, energies)
 

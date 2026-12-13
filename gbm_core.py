@@ -85,7 +85,9 @@ def _build_time_bins_list(
     )
     time_bins_list: List[np.ndarray] = [time_bins]
 
-    if bnname == "bn231129799":
+    # 显式指定 fixed_num_time_bins 时（群体统一 1 bin 批次）走通用逻辑，
+    # 硬编码分段仅在自适应模式（fixed_num_time_bins=None）下生效。
+    if bnname == "bn231129799" and fixed_num_time_bins is None:
         edges_231129 = np.array(
             [0.1, 1, 3, 4.5, 6.2, 8.5],
             dtype=float,
@@ -94,7 +96,7 @@ def _build_time_bins_list(
         num_time_bins = len(edges_231129) - 1
         duration = float(edges_231129[-1] - edges_231129[0])
 
-    if bnname == "bn250313607":
+    if bnname == "bn250313607" and fixed_num_time_bins is None:
         time_bins_list = [
             np.array([1.09, 3, 7, 10, 15, 25]),
             np.array([260, 270, 276, 285, 299]),
@@ -506,11 +508,11 @@ def _build_plugin_with_rsp(
     if det.startswith("b"):
         if hasattr(plugin, 'energy_boundaries') and len(plugin.energy_boundaries) > 1 and len(plugin.energy_boundaries[1]) > 0:
             if plugin.energy_boundaries[1][0] < 200:
-                plugin.set_active_measurements(exclude=['0-200','40000-c128'])
+                plugin.set_active_measurements(exclude=['0-200','30000-c128'])
             else:
-                plugin.set_active_measurements(exclude=['c0-c1','40000-c128'])
+                plugin.set_active_measurements(exclude=['c0-c1','30000-c128'])
         else:
-            plugin.set_active_measurements(exclude=['0-200','40000-c128'])
+            plugin.set_active_measurements(exclude=['0-200','30000-c128'])
     else:
         # 排除 8 keV 以下、碘 K 边（33.17 keV）邻域、以及最高 3 个能道。
         # 原先写 30-40 keV 与注释 33-36 不符，多丢了 30-33 与 36-40 keV 两段

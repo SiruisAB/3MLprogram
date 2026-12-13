@@ -9,7 +9,7 @@
 
 flux 复刻 threeML 的精确口径（已对照 CSV 真值验证到 0.011%）：
   energy_integrand = x * model(x)      # 注意不是 x^2
-  trap_integral    = np.trapz(y, logspace(log10(8), log10(1e8), 50))
+  trap_integral    = _trapezoid(y, logspace(log10(8), log10(1e8), 50))
   逐样本计算后取中位数
 fluorescence = flux * (bin_end - bin_start)
 """
@@ -29,6 +29,9 @@ KEV2ERG = 1.602176634e-9
 EMIN_KEV = 8.0
 EMAX_KEV = 1.0e8
 GBM_DATA_DIR = Path("/home/mxr/lee/gbmtest/GBM_data")
+_trapezoid = getattr(np, "trapezoid", None)
+if _trapezoid is None:  # NumPy < 2.0
+    _trapezoid = np.trapz
 
 
 def _resolve_source_dir(bnname, grb_name) -> str:
@@ -48,7 +51,7 @@ def _resolve_source_dir(bnname, grb_name) -> str:
 def _flux_from_samples(model, samples, pnames, emax_kev) -> tuple:
     """按 threeML 口径逐样本积分取中位；返回 (median, minus_err, plus_err)。
 
-    能量上界与 bayesian_fit 一致：含 lat 的模式 1e8 keV，纯 GBM 模式 4e4 keV。
+    能量上界与 bayesian_fit 一致：含 lat 的模式 1e8 keV，纯 GBM 模式 3e4 keV。
     （纯 GBM 用 1e8 会把外推段也算进去，实测偏高一个数量级。）
     """
     grid = np.logspace(np.log10(EMIN_KEV), np.log10(emax_kev), 50)
@@ -65,7 +68,7 @@ def _flux_from_samples(model, samples, pnames, emax_kev) -> tuple:
     fluxes = np.empty(samples.shape[1])
     for i in range(samples.shape[1]):
         set_sample(samples[:, i])
-        fluxes[i] = np.trapz(grid * model(grid) * KEV2ERG, grid)
+        fluxes[i] = _trapezoid(grid * model(grid) * KEV2ERG, grid)
 
     med = float(np.median(fluxes))
     lo, hi = np.percentile(fluxes, [16, 84])
@@ -125,15 +128,18 @@ def _build_row(burst_dir: Path, model_dir: Path, bundle: Path) -> dict:
     # 用合适模式重建模型
     build_model = _import_build_model()
 
-    # 与 bayesian_fit 的口径一致：含 lat 到 1e8 keV，纯 GBM 到 4e4 keV。
-    # 模型也按实际模式构建（纯 GBM 不该带 LAT 的 1e8 能量边界）。
+    # 与 bayesian_fit 的口径一致：Flux 固定为 8 keV–30 MeV，
+    # FTot 在联合模式下延伸到 LAT 的 1e8 keV。模型按实际模式构建。
     if "lat" in analysis_mode.lower():
-        emax_kev, model_mode = EMAX_KEV, "gbm+lat"
+        total_emax_kev, model_mode = EMAX_KEV, "gbm+lat"
     else:
-        emax_kev, model_mode = 4.0e4, "gbm"
+        total_emax_kev, model_mode = 3.0e4, "gbm"
     model = build_model(model_str, analysis_mode=model_mode)
     flux_med, flux_lo, flux_hi = _flux_from_samples(
-        model, samples, pnames, emax_kev
+        model, samples, pnames, 3.0e4
+    )
+    flux_total_med, _, _ = _flux_from_samples(
+        model, samples, pnames, total_emax_kev
     )
     duration_bin = bin_end - bin_start
 
@@ -148,7 +154,7 @@ def _build_row(burst_dir: Path, model_dir: Path, bundle: Path) -> dict:
         "AIC": stats.get("AIC"),
         "BIC": stats.get("BIC"),
         "Flux(erg/cm2/s)": flux_med,
-        "FTot(erg/cm2/s)": flux_med,
+        "FTot(erg/cm2/s)": flux_total_med,
         "Fluence(erg/cm2)": flux_med * duration_bin,
         "FBB(erg/cm2/s)": float("nan"),
         "log_marginal_likelihood": stats.get("log(Z)"),

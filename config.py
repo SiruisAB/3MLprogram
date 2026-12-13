@@ -52,6 +52,8 @@ class GRBProjectConfig:
     plot_style: Optional[dict] = None
     special_yaml: Optional[str] = None
     special_burst_name: Optional[str] = None
+    exclude_bti: Optional[bool] = None
+    bti_registry_yaml: Optional[str] = None
     model_preset: Optional[str] = None
 
 
@@ -82,6 +84,8 @@ class GRBRunOverrides:
     plot_style: Optional[dict] = None
     special_yaml: Optional[str] = None
     special_burst_name: Optional[str] = None
+    exclude_bti: Optional[bool] = None
+    bti_registry_yaml: Optional[str] = None
 
     def is_empty(self) -> bool:
         return all(
@@ -112,6 +116,8 @@ class GRBRunOverrides:
                 "plot_style",
                 "special_yaml",
                 "special_burst_name",
+                "exclude_bti",
+                "bti_registry_yaml",
             )
         )
 
@@ -142,5 +148,7 @@ def run_overrides_from_config(cfg: GRBProjectConfig) -> Optional[GRBRunOverrides
         plot_style=cfg.plot_style,
         special_yaml=cfg.special_yaml,
         special_burst_name=cfg.special_burst_name,
+        exclude_bti=cfg.exclude_bti,
+        bti_registry_yaml=cfg.bti_registry_yaml,
     )
     return None if ov.is_empty() else ov
