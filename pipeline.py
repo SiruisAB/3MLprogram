@@ -62,6 +62,7 @@ def _build_analysis_parser() -> argparse.ArgumentParser:
 
 # 仅在选择子命令后加载相应模块，避免触发可选的科学依赖。
 _COMMANDS = {
+    "ep-fxt": (".ep_fxt", "add_arguments", "GRB 241105A: GBM prompt and EP-FXT afterglow"),
     "download-gbm": (".gbm_download", "add_download_arguments", "Download Fermi GBM burst data"),
     "update-lat-gcn": (".lat_gcn_extract", "add_extract_arguments", "Refresh GCN archive and extract Fermi-LAT data"),
     "download-lat": (".lat_download", "add_download_arguments", "Download Fermi-LAT Extended data through threeML"),

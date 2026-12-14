@@ -2,6 +2,8 @@
 
 Fermi GBM + LAT 伽马射线暴瞬时辐射能谱拟合、BTI 坏时间排除脉冲切分，以及 MeV–GeV 发射区空间共址性（$q \equiv R_{\mathrm{GeV}}/R_{\mathrm{MeV}}$）联合分析代码库。
 
+**GRB 241105A：** 新增可选的 `python -m grb_project ep-fxt --help`，从 EP-FXT 双模块清洗、三期联合谱拟合到 GBM 瞬时谱后验的跨时段诊断。见 [操作与质控说明](docs/ep_fxt.md)。不改变默认 GBM / GBM+LAT 流程。
+
 ## 核心模块布局
 
 - `grb_project/`（主工作流）：
