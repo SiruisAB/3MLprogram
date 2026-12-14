@@ -500,7 +500,7 @@ def _run_gbm_analysis(*, grb_name: str, bnname: str, result_dir: Path, gbm_dir: 
                       ra: float, dec: float, catalog_row: pd.Series, project_config: Optional[GRBProjectConfig],
                       run_overrides: Optional[GRBRunOverrides], fixed_num_time_bins: Optional[int]) -> list[dict]:
     from .bayesian_fit import _run_bayesian_analysis_for_model
-    from .gbm_core import _build_gbm_plugin_for_detector, apply_effective_area_correction
+    from .gbm_core import InvalidGBMBackground, _build_gbm_plugin_for_detector, apply_effective_area_correction
     from .gbm_detector_selection import select_gbm_detectors
     from .logging_utils import log
 
@@ -520,24 +520,23 @@ def _run_gbm_analysis(*, grb_name: str, bnname: str, result_dir: Path, gbm_dir: 
         seg_tag = _as_text(seg.get("tag"), f"seg{seg_idx}")
         plugins: list = []
         successful_dets: list[str] = []
+        background_error = None
         for det in dets:
             try:
                 plugin = _build_gbm_plugin_for_detector(det=det, grb_dir=source_dir, background_interval=background_interval,
                                                         bin_start=bin_start, bin_end=bin_end, source_interval=source_interval,
                                                         time_series=time_series, output_dir=str(gbm_dir),
                                                         file_tag=seg_tag if len(time_segments) > 1 else None)
+            except InvalidGBMBackground as exc:
+                background_error = str(exc)
+                log(f"{bnname}: {background_error}，跳过当前时间片")
+                break
             except Exception as exc:  # noqa: BLE001
                 log(f"{bnname}: 探测器 {det} 构建失败，已跳过: {exc}")
                 plugin = None
             if plugin is not None:
                 plugins.append(plugin)
                 successful_dets.append(det)
-        option = partial(_configured_value, run_overrides, project_config)
-        eff_area_ref_det = apply_effective_area_correction(
-            plugins, successful_dets, enabled=bool(option("effective_area_correction", True)),
-            bounds=option("effective_area_bounds", (0.8, 1.2)), prior=option("effective_area_prior", "gaussian"),
-            sigma=option("effective_area_sigma", 0.05))
-
         duration = float(bin_end - bin_start)
 
         def failed_row(model, mode, note, detectors=""):
@@ -548,9 +547,16 @@ def _run_gbm_analysis(*, grb_name: str, bnname: str, result_dir: Path, gbm_dir: 
                     "result_dir": str(result_dir / model), "source_dir": source_dir, "segment_tag": seg_tag,
                     "detectors": detectors, "analysis_status": "failed", "analysis_note": note}
 
-        if not plugins:
-            summary_rows.extend(failed_row(model, analysis_mode, "没有成功构建 GBM 插件") for model in models)
+        if background_error or not plugins:
+            note = background_error or "没有成功构建 GBM 插件"
+            summary_rows.extend(failed_row(model, analysis_mode, note) for model in models)
             continue
+
+        option = partial(_configured_value, run_overrides, project_config)
+        eff_area_ref_det = apply_effective_area_correction(
+            plugins, successful_dets, enabled=bool(option("effective_area_correction", True)),
+            bounds=option("effective_area_bounds", (0.8, 1.2)), prior=option("effective_area_prior", "gaussian"),
+            sigma=option("effective_area_sigma", 0.05))
 
         lat_plugin = None
         if _mode_includes(analysis_mode, "lat"):

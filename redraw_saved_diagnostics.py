@@ -167,7 +167,7 @@ def _build_restored_gbm_plugin(detector: str, source_dir: Path, work_dir: Path, 
     ts_tte.set_active_time_interval(source_interval)
     ts_tte.create_time_bins(start=[start], stop=[stop], method="custom")
 
-    from .gbm_core import _gbm_pha_stem
+    from .gbm_core import _gbm_pha_stem, _select_gbm_channels
 
     prefix = _gbm_pha_stem(detector, start, stop)
     previous_cwd = Path.cwd()
@@ -178,18 +178,7 @@ def _build_restored_gbm_plugin(detector: str, source_dir: Path, work_dir: Path, 
     finally:
         os.chdir(previous_cwd)
 
-    if detector.startswith("b"):
-        if (
-            hasattr(plugin, "energy_boundaries")
-            and len(plugin.energy_boundaries) > 1
-            and len(plugin.energy_boundaries[1]) > 0
-            and plugin.energy_boundaries[1][0] >= 200
-        ):
-            plugin.set_active_measurements(exclude=["c0-c1", "30000-c128"])
-        else:
-            plugin.set_active_measurements(exclude=["0-200", "30000-c128"])
-    else:
-        plugin.set_active_measurements(exclude=["0-8", "30-40", "c126-c128"])
+    _select_gbm_channels(plugin, detector, start, stop)
     return plugin
 
 

@@ -72,6 +72,24 @@ class AuditFixTests(unittest.TestCase):
             self.assertEqual(cfg.result_root, "abc")
             run.assert_not_called()
 
+    def test_bad_background_fails_segment_instead_of_dropping_detector(self):
+        with tempfile.TemporaryDirectory() as td, mock.patch.dict(
+            sys.modules, {"threeML": types.SimpleNamespace(DataList=mock.Mock())}
+        ), mock.patch("grb_project.gbm_detector_selection.select_gbm_detectors", return_value=(["n1", "n0"],)), mock.patch.object(
+            gbm_core, "_build_gbm_plugin_for_detector", side_effect=[object(), gbm_core.InvalidGBMBackground("n0 c92")]
+        ), mock.patch.object(project, "_run_parallel_model_jobs") as worker:
+            rows = project._run_gbm_analysis(
+                grb_name="GRB241030A", bnname="bn241030242", result_dir=Path(td), gbm_dir=Path(td),
+                source_dir=td, analysis_mode="gbm", background_interval="-60--15,215-270", source_interval="20-45",
+                time_segments=[{"tstart": 20, "tstop": 45}], models=["band", "band+bb"], ra=0, dec=0,
+                catalog_row=None, project_config=None, fixed_num_time_bins=None, run_overrides=None,
+            )
+        worker.assert_not_called()
+        self.assertEqual(len(rows), 2)
+        for row in rows:
+            self.assertEqual(row["analysis_status"], "failed")
+            self.assertIn("n0 c92", row["analysis_note"])
+
     def test_single_model_uses_one_supervised_worker_with_timeout(self):
         worker = mock.Mock(return_value=[{"ok": True, "row": {"model": "band+bb"}}])
         with tempfile.TemporaryDirectory() as td, mock.patch.dict(
@@ -147,7 +165,8 @@ class AuditFixTests(unittest.TestCase):
     def test_restored_background_skips_redundant_set_background_interval(self):
         fake_ts = mock.MagicMock()
         fake_ts.get_background_parameters.return_value = {"p0": [1.0]}
-        fake_plugin = mock.MagicMock()
+        fake_plugin = mock.MagicMock(mask=[True], observed_counts=[2], background_counts=[1.0],
+                                     background_count_errors=[0.5])
         with tempfile.TemporaryDirectory() as td, mock.patch.object(
             gbm_core, "_build_cspec_background"
         ), mock.patch.object(

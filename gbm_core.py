@@ -286,6 +286,9 @@ def _build_gbm_plugin_for_detector(det: str, grb_dir: str, background_interval: 
                 return _build_plugin_with_rsp(det=det, rsp=rsp, tte=tte, cspec=cspec, background_parts=background_parts,
                                               bin_start=bin_start, bin_end=bin_end, source_interval=source_interval,
                                               time_series=time_series, file_tag=file_tag)
+            except InvalidGBMBackground:
+                # 背景异常与响应覆盖无关，不换响应或静默丢弃探测器。
+                raise
             except Exception as exc:  # noqa: BLE001
                 last_exc = exc
                 # 这一份用不了：清掉该探测器的缓存，否则下一轮会直接复用它
@@ -362,22 +365,36 @@ def _build_plugin_with_rsp(det: str, rsp: str, tte: str, cspec: str, background_
 
     plugin = OGIPLike(det, f"{pha_stem}.pha", f"{pha_stem}_bak.pha", f"{pha_stem}.rsp", spectrum_number=1)
 
-    if det.startswith("b"):
-        if hasattr(plugin, 'energy_boundaries') and len(plugin.energy_boundaries) > 1 and len(plugin.energy_boundaries[1]) > 0:
-            if plugin.energy_boundaries[1][0] < 200:
-                plugin.set_active_measurements(exclude=['0-200','30000-c128'])
-            else:
-                plugin.set_active_measurements(exclude=['c0-c1','30000-c128'])
-        else:
-            plugin.set_active_measurements(exclude=['0-200','30000-c128'])
-    else:
-        # 排除 8 keV 以下、碘 K 边（33.17 keV）邻域、以及最高 3 个能道。
-        # 原先写 30-40 keV 与注释 33-36 不符，多丢了 30-33 与 36-40 keV 两段
-        # 本可用的数据；这里收窄到 K 边邻域。
-        plugin.set_active_measurements(exclude=['0-8', '33-36', 'c126-c128'])
-
+    _select_gbm_channels(plugin, det, bin_start, bin_end)
     return plugin
 
+
+class InvalidGBMBackground(ValueError):
+    """所选能道的背景无法用于当前时间片的泊松–高斯似然。"""
+
+
+def _select_gbm_channels(plugin: OGIPLike, det: str, start: float, stop: float) -> None:
+    """统一拟合和重绘的选能；仅检查实际进入似然的能道。"""
+    if det.startswith("b"):
+        plugin.set_active_measurements("250-30000")
+    else:
+        plugin.set_active_measurements("8-30", "40-900")
+
+    mask = np.asarray(plugin.mask, dtype=bool)
+    counts = np.asarray(plugin.observed_counts)
+    bkg = np.asarray(plugin.background_counts, dtype=float)
+    err = np.asarray(plugin.background_count_errors, dtype=float)
+    label = f"{det} [{start:g}, {stop:g}] s"
+    if mask.ndim != 1 or not mask.any() or not (mask.shape == counts.shape == bkg.shape == err.shape):
+        raise InvalidGBMBackground(f"{label}: 无有效能道或背景数组长度不匹配")
+    # threeML 会把负预测及其误差一起截成零，令该道的全部计数被当作源信号。
+    # 允许真正的空道，不根据残差挑选或删除能道。
+    invalid = (~np.isfinite(bkg) | ~np.isfinite(err) | (bkg < 0) | (err < 0)
+               | ((bkg == 0) & (counts > 0)) | ((err == 0) & (bkg > 0)))
+    bad = np.flatnonzero(mask & invalid)
+    if bad.size:
+        channels = ", ".join(f"c{i}(N={counts[i]:g}, B={bkg[i]:g}±{err[i]:g})" for i in bad)
+        raise InvalidGBMBackground(f"{label}: 背景异常 {channels}，请复核背景窗和多项式阶数")
 
 
 def apply_effective_area_correction(plugins: Sequence[object], detectors: Sequence[str], *, enabled: bool = True,
